@@ -1,0 +1,334 @@
+# API Contract
+
+Shared agreement for the Engine REST API. The machine-readable version is
+[`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, validated in CI). Real-time events are in
+[WEBSOCKET.md](WEBSOCKET.md). Frontend types: `client/src/types/`.
+
+> **Status.** Only the **health endpoints are implemented**. Every other endpoint
+> is a **planned contract** for the owner to implement. The Engine returns
+> `404 NOT_FOUND` for planned endpoints until they exist; there are no placeholder
+> or fake responses.
+
+- Base URL (local): `http://localhost:5000/api`
+- Format: JSON (`Content-Type: application/json`), UTF-8; field names `snake_case`
+- IDs: integers (reports: UUID strings)
+- Enum values: `UPPER_SNAKE_CASE` strings (`ANGLER`, `RIVER`, `ALL_YEAR`, …)
+
+## 1. Conventions
+
+### Success responses
+
+```json
+{ "data": { "id": 1, "name": "Srebrno jezero — north shore" } }
+```
+
+Lists are paginated:
+
+```json
+{
+  "data": [{ "id": 1 }, { "id": 2 }],
+  "meta": { "page": 1, "per_page": 20, "total": 42, "pages": 3 }
+}
+```
+
+- `POST` that creates → `201` with the new resource in `data`.
+- `DELETE` and idempotent toggles (`PUT …/favorite`) → `204` with no body.
+- Background work (PDF reports) → `202` with a job resource.
+- Helpers: `success_response()`, `no_content_response()` (`app/utils/responses.py`).
+
+### Error responses
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The submitted data is invalid.",
+    "details": { "latitude": ["Must be between -90 and 90."] }
+  }
+}
+```
+
+- `code`: stable `UPPER_SNAKE_CASE`, safe for the client to branch on.
+- `message`: human-readable. Never contains stack traces, SQL, hostnames or secrets.
+- `details`: optional. For `VALIDATION_ERROR` it maps **field → list of messages**.
+- Raise an exception from `app/utils/errors.py` anywhere in a request:
+  `ValidationError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`,
+  `ConflictError` (or `ApiError(status=…, code=…)`). Database constraint violations
+  that slip through become `409 CONFLICT`; unexpected exceptions become `500`.
+
+| Status | Codes | When |
+| --- | --- | --- |
+| 200 | – | Read or update succeeded |
+| 201 | – | Resource created |
+| 202 | – | Background job accepted |
+| 204 | – | Deleted / toggled (no body) |
+| 400 | `BAD_REQUEST`, `VALIDATION_ERROR` | Invalid input or query parameters |
+| 401 | `AUTHORIZATION_REQUIRED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `INVALID_CREDENTIALS` | Missing/invalid token, wrong login |
+| 403 | `FORBIDDEN` | Authenticated, but wrong role or not the owner |
+| 404 | `NOT_FOUND` | Unknown resource or route |
+| 405 | `METHOD_NOT_ALLOWED` | Wrong HTTP method |
+| 409 | `CONFLICT` | Duplicate, still referenced, or wrong state |
+| 429 | `TOO_MANY_REQUESTS` | Failed-login lockout (`details.retry_after_seconds`) |
+| 500 | `INTERNAL_SERVER_ERROR` | Unexpected error |
+| 503 | `DEPENDENCY_UNAVAILABLE` | Database, Redis, worker or weather provider unavailable |
+
+### Validation
+
+- Body must be a JSON object (`get_json_object()`); required fields via `require_fields()`;
+  enum values via `parse_enum()` (`app/utils/validation.py`).
+- Collect **all** field problems and raise one `ValidationError(details=…)`.
+- Unknown fields are ignored. Strings are trimmed. Empty strings count as missing.
+- `PATCH` accepts any subset of the fields of the matching create body.
+
+### Pagination, filtering and sorting
+
+- `?page=` (1-based, default 1) and `?per_page=` (default 20, max 100); invalid values → `400`.
+- Use `paginate(select(...).order_by(...))` from `app/utils/pagination.py`.
+- Filters are plain query parameters (`?water_type=RIVER&difficulty=EASY`).
+- Sorting: `?sort=<field>` ascending, `?sort=-<field>` descending; each endpoint lists allowed fields.
+
+### Timestamps
+
+- ISO 8601 with UTC offset: `2026-12-14T19:47:50.736337+00:00` (`to_iso()`, `app/utils/time.py`).
+- Dates without time (date of birth): `YYYY-MM-DD`.
+- Clients send timestamps in ISO 8601 with an offset; the server stores UTC.
+
+### Authentication and identity
+
+- Header `Authorization: Bearer <access_token>` (Flask-JWT-Extended, HS256).
+- Token claims: `sub` = user id **as a string**, `role` = role at issue time (UI hint only),
+  `type` = `access`, `jti`, `iat`, `exp`. Lifetime: `JWT_ACCESS_TOKEN_EXPIRES_SECONDS` (1 h).
+- The server **always authorises with the role stored in the database**, so role
+  changes (e.g. an approved author request) apply immediately.
+- Tokens are created only by `create_access_token_for(user)` (`app/utils/auth.py`).
+- Logout adds the token's `jti` to the Redis blocklist (Luka; see [REDIS.md](REDIS.md)).
+
+### Roles and ownership
+
+| Helper (`app/utils/auth.py`) | Meaning |
+| --- | --- |
+| `@login_required` | any authenticated user |
+| `@roles_required(UserRole.AUTHOR, UserRole.ADMIN)` | one of the listed roles; **roles are not hierarchical**, list ADMIN explicitly when allowed |
+| `ensure_owner_or_admin(resource.owner_id)` | owner or ADMIN (default rule for editing/deleting owned resources) |
+| `ensure_owner(resource.owner_id)` | owner only (e.g. editing your own comment) |
+| `get_current_user()` / `get_current_user_optional()` | the authenticated `User` (optional on public endpoints) |
+| `get_or_404(Model, id)` | load or raise `NOT_FOUND` |
+
+Check order: authentication (401) → role (403) → existence (404) → ownership (403) → validation (400) → conflicts (409).
+
+Column legend for the tables below: **Auth** – 🔓 public, 🔐 token required.
+**Role** – required role(s). **Own** – ownership rule.
+
+## 2. Implemented endpoints (health)
+
+| Method | Path | Auth | Response | Status |
+| --- | --- | --- | --- | --- |
+| GET | `/api/health` | 🔓 | `HealthResponse` | 200 |
+| GET | `/api/health/db` | 🔓 | `HealthResponse` (real `SELECT 1`) | 200, 503 |
+| GET | `/api/health/redis` | 🔓 | `HealthResponse` (real `PING`) | 200, 503 |
+| GET | `/api/health/worker` | 🔓 | `HealthResponse` (Celery test task) | 200, 503 |
+
+```json
+{ "status": "ok", "service": "database", "timestamp": "2026-12-14T19:47:50.866061+00:00",
+  "details": { "database": "postgresql", "latency_ms": 2.4 } }
+```
+
+```json
+{ "status": "error", "service": "redis", "timestamp": "…",
+  "error": { "code": "DEPENDENCY_UNAVAILABLE", "message": "Redis is unreachable" } }
+```
+
+## 3. Planned endpoints
+
+Schemas (`User`, `FishingLocation`, …) are defined in `openapi.yaml` and mirrored in
+`client/src/types/`. "Paginated X" means `{ data: X[], meta }`. Every 🔐 endpoint can also
+return `401`; every path with an `{id}` can return `404`.
+
+### Authentication — Luka
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/auth/register` | 🔓 | – | – | `RegisterRequest` | `User` (role `ANGLER`) | 201, 400, 409 |
+| POST | `/api/auth/login` | 🔓 | – | – | `LoginRequest` | `LoginResponse` | 200, 400, 401, 429 |
+| POST | `/api/auth/logout` | 🔐 | any | – | – | – | 204 |
+
+Failed logins are counted per email in Redis; after too many attempts the account is
+temporarily locked and login returns `429` with `details.retry_after_seconds`.
+
+### User profiles — Luka
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/users/me` | 🔐 | any | self | – | `User` | 200 |
+| PATCH | `/api/users/me` | 🔐 | any | self | `UserUpdate` | `User` | 200, 400 |
+| PUT | `/api/users/me/password` | 🔐 | any | self | `PasswordChange` | – | 204, 400 |
+
+Email and role cannot be changed through `PATCH /api/users/me`.
+
+### Author verification requests — Luka
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/author-requests` | 🔐 | ANGLER | – | `AuthorRequestCreate` | `AuthorVerificationRequest` | 201, 400, 403, 409 (pending exists) |
+| GET | `/api/author-requests/me` | 🔐 | any | self | – | `AuthorVerificationRequest[]` | 200 |
+| GET | `/api/admin/author-requests` | 🔐 | ADMIN | – | `?status=&page=&per_page=` | Paginated `AuthorVerificationRequest` | 200, 403 |
+| PATCH | `/api/admin/author-requests/{request_id}` | 🔐 | ADMIN | – | `AuthorRequestDecision` | `AuthorVerificationRequest` | 200, 400, 403, 409 (already decided) |
+
+Approving sets the user's role to `AUTHOR`. Events: `author_request:created`, `author_request:decided`.
+
+### User administration — Luka
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/admin/users` | 🔐 | ADMIN | – | `?role=&q=&page=&per_page=` | Paginated `User` | 200, 403 |
+| GET | `/api/admin/users/{user_id}` | 🔐 | ADMIN | – | – | `User` | 200, 403 |
+| PATCH | `/api/admin/users/{user_id}` | 🔐 | ADMIN | – | `AdminUserUpdate` (`role`) | `User` | 200, 400, 403, 409 (own role / last admin) |
+| DELETE | `/api/admin/users/{user_id}` | 🔐 | ADMIN | – | – | – | 204, 403, 409 (owns locations) |
+
+An admin cannot demote or delete their own account (`409`).
+
+### Fish species — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/fish-species` | 🔓 | – | – | – | `FishSpecies[]` (sorted by name) | 200 |
+| POST | `/api/fish-species` | 🔐 | ADMIN | – | `FishSpeciesInput` | `FishSpecies` | 201, 400, 403, 409 |
+
+### Fishing locations — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/locations` | 🔓 | – | – | `?q=&water_type=&difficulty=&fish_species_id=&author_id=&tag=&sort=&page=&per_page=` | Paginated `FishingLocation` | 200, 400 |
+| GET | `/api/locations/popular` | 🔓 | – | – | `?limit=` (default 10, max 50) | `FishingLocation[]` | 200 |
+| GET | `/api/locations/{location_id}` | 🔓 | – | – | – | `FishingLocation` | 200 |
+| POST | `/api/locations` | 🔐 | AUTHOR, ADMIN | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 403 |
+| PATCH | `/api/locations/{location_id}` | 🔐 | any | owner or ADMIN | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 403 |
+| DELETE | `/api/locations/{location_id}` | 🔐 | any | owner or ADMIN | – | – | 204, 403 |
+
+Sort fields: `created_at` (default `-created_at`), `name`, `average_rating`.
+
+### Ratings — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/locations/{location_id}/ratings` | 🔓 | – | – | `?page=&per_page=` | Paginated `Rating` | 200 |
+| PUT | `/api/locations/{location_id}/ratings/me` | 🔐 | any | not the location's author | `RatingInput` | `Rating` | 200, 400, 403 |
+| DELETE | `/api/locations/{location_id}/ratings/me` | 🔐 | any | self | – | – | 204 |
+
+### Comments — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/locations/{location_id}/comments` | 🔓 | – | – | `?page=&per_page=` (newest first) | Paginated `Comment` | 200 |
+| POST | `/api/locations/{location_id}/comments` | 🔐 | any | – | `CommentInput` | `Comment` | 201, 400 |
+| PATCH | `/api/comments/{comment_id}` | 🔐 | any | comment author | `CommentInput` | `Comment` | 200, 400, 403 |
+| DELETE | `/api/comments/{comment_id}` | 🔐 | any | comment author or ADMIN | – | – | 204, 403 |
+
+### Favorites — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/users/me/favorites` | 🔐 | any | self | `?page=&per_page=` | Paginated `Favorite` | 200 |
+| PUT | `/api/locations/{location_id}/favorite` | 🔐 | any | self | – | – | 204 |
+| DELETE | `/api/locations/{location_id}/favorite` | 🔐 | any | self | – | – | 204 |
+
+### Public author profiles — Milos
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/authors/top` | 🔓 | – | – | `?limit=` (default 10, max 50) | `AuthorProfile[]` | 200 |
+| GET | `/api/authors/{user_id}` | 🔓 | – | – | – | `AuthorProfile` | 200 |
+| GET | `/api/authors/{user_id}/locations` | 🔓 | – | – | `?page=&per_page=` | Paginated `FishingLocation` | 200 |
+
+`/api/authors/{user_id}` returns `404` for users who are not `AUTHOR`/`ADMIN`.
+
+### Location following — Dusan
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/users/me/follows` | 🔐 | any | self | `?page=&per_page=` | Paginated `LocationFollow` | 200 |
+| PUT | `/api/locations/{location_id}/follow` | 🔐 | any | self | – | – | 204 |
+| DELETE | `/api/locations/{location_id}/follow` | 🔐 | any | self | – | – | 204 |
+
+### Catch records — Dusan
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/catches` | 🔐 | any | own diary | `?location_id=&fish_species_id=&from=&to=&sort=&page=&per_page=` | Paginated `CatchRecord` | 200, 400 |
+| POST | `/api/catches` | 🔐 | any | – | `CatchRecordInput` | `CatchRecord` | 201, 400 |
+| GET | `/api/catches/{catch_id}` | 🔐 | any | owner or ADMIN | – | `CatchRecord` | 200, 403 |
+| PATCH | `/api/catches/{catch_id}` | 🔐 | any | owner or ADMIN | partial `CatchRecordInput` | `CatchRecord` | 200, 400, 403 |
+| DELETE | `/api/catches/{catch_id}` | 🔐 | any | owner or ADMIN | – | – | 204, 403 |
+
+Creating a catch at a location emits `catch:recorded` and `location:catch_recorded`.
+
+### Record catches — Dusan
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/catches/records` | 🔓 | – | – | `?fish_species_id=&location_id=&limit=` | `RecordCatch[]` (heaviest first) | 200, 400 |
+
+### Weather and fishing suitability — Dimitrije
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/locations/{location_id}/weather` | 🔐 | any | – | – | `WeatherForecast` | 200, 503 |
+| GET | `/api/locations/{location_id}/suitability` | 🔐 | any | – | – | `FishingSuitability` | 200, 503 |
+
+When the provider fails (timeout or open circuit breaker), the last known forecast is
+returned with `is_stale: true`. `503 DEPENDENCY_UNAVAILABLE` only if no data exists at all.
+
+### Administrative statistics and PDF reports — Dusan
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/admin/statistics` | 🔐 | ADMIN | – | – | `AdminStatistics` | 200, 403 |
+| POST | `/api/admin/reports` | 🔐 | ADMIN | – | `ReportRequest` | `Report` (status `PENDING`) | 202, 400, 403 |
+| GET | `/api/admin/reports/{report_id}` | 🔐 | ADMIN | – | – | `Report` | 200, 403 |
+| GET | `/api/admin/reports/{report_id}/download` | 🔐 | ADMIN | – | – | `application/pdf` | 200, 403, 409 (not completed) |
+
+## 4. Payload reference
+
+Full schemas: [`openapi.yaml`](openapi.yaml) → `components/schemas`. Summary:
+
+| Schema | Fields |
+| --- | --- |
+| `PublicUser` | `id`, `first_name`, `last_name`, `role`, `profile_image_url` |
+| `User` | `PublicUser` + `email`, `date_of_birth`, `gender`, `country`, `street`, `street_number`, `created_at`, `updated_at` |
+| `RegisterRequest` | `first_name`, `last_name`, `email`, `password`, `date_of_birth`, `gender`, `country`, `street`, `street_number` |
+| `LoginRequest` / `LoginResponse` | `email`, `password` / `access_token`, `token_type` (`Bearer`), `expires_in`, `user` |
+| `AuthorVerificationRequest` | `id`, `user`, `status`, `motivation`, `admin_comment`, `reviewed_by_id`, `reviewed_at`, `created_at`, `updated_at` |
+| `FishSpecies` | `id`, `name`, `scientific_name` |
+| `FishingLocation` | `id`, `author`, `name`, `description`, `latitude`, `longitude`, `water_type`, `fish_species`, `recommended_season`, `recommended_time_of_day`, `recommended_duration_hours`, `difficulty`, `recommended_anglers`, `equipment_and_bait`, `fishing_technique`, `image_url`, `tags`, `average_rating`?, `rating_count`?, `created_at`, `updated_at` |
+| `FishingLocationInput` | as `FishingLocation` without `id`/`author`/timestamps/ratings; species as `fish_species_ids` |
+| `Rating` / `Comment` / `Favorite` | see openapi |
+| `CatchRecord` | `id`, `user_id`, `location` (`LocationSummary` or null), `fish_species`, `weight_kg`, `length_cm`, `caught_at`, `notes`, `image_url`, `created_at`, `updated_at` |
+| `WeatherForecast` | `location_id`, `source`, `fetched_at`, `is_stale`, `current`, `hourly` |
+| `FishingSuitability` | `location_id`, `score` (0–100), `level`, `factors`, `calculated_at`, `forecast_fetched_at`, `is_stale` |
+
+`FishingLocation` serialisation is implemented in `app/schemas/location.py`, users in
+`app/schemas/user.py`; reuse them so every endpoint returns the same shape.
+
+## 5. Environment configuration
+
+All configuration comes from environment variables. Compose reads the root `.env`
+(copied from `.env.example`) and passes each container only what it needs.
+
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | engine, worker | `development`, `testing` or `production` (production disables dev tools) |
+| `SECRET_KEY`, `JWT_SECRET_KEY` | engine, worker | Flask and JWT signing keys |
+| `JWT_ACCESS_TOKEN_EXPIRES_SECONDS` | engine | Access token lifetime |
+| `CORS_ORIGINS` | engine | Allowed browser origins (REST and Socket.IO), comma-separated |
+| `LOG_LEVEL` | engine, worker | `DEBUG`, `INFO`, `WARNING`, … |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | database, engine, worker | PostgreSQL credentials |
+| `REDIS_PASSWORD` | redis, engine, worker | Redis password |
+| `CELERY_HEALTH_TIMEOUT_SECONDS` | engine | Wait time for the worker health check |
+| `VITE_API_URL`, `VITE_SOCKET_URL` | client | Engine URL as seen **from the browser** |
+| `CLIENT_PORT`, `ENGINE_PORT` | compose | Host ports (default 5173 / 5000) |
+
+Compose derives `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`,
+`TEST_DATABASE_URL` and `TEST_REDIS_URL` from these (see `docker-compose.yml`).
+When adding a variable: add it to `.env.example` with a safe local default, read it in
+`engine/app/config.py` (or `client/src/services/env.ts`), pass it in `docker-compose.yml`,
+document it here, and tell the team (see [DEPENDENCIES.md](DEPENDENCIES.md)).

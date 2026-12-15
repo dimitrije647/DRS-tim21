@@ -1,0 +1,1603 @@
+openapi: 3.1.0
+info:
+  title: DRS Tim 21 — Fishing Platform API
+  version: 0.1.0
+  description: |
+    Shared API contract for the DRS Tim 21 Engine (see docs/API.md for conventions).
+
+    Only operations with `x-status: implemented` exist today (health checks).
+    Operations with `x-status: planned` are the agreed contract that each owner
+    (`x-owner`) implements. `x-roles` lists the required roles (not hierarchical)
+    and `x-ownership` describes the ownership rule, if any.
+servers:
+  - url: http://localhost:5000
+    description: Local development (Docker Compose)
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Author requests
+  - name: Administration
+  - name: Fish species
+  - name: Locations
+  - name: Ratings
+  - name: Comments
+  - name: Favorites
+  - name: Authors
+  - name: Following
+  - name: Catches
+  - name: Weather
+  - name: Statistics and reports
+
+paths:
+  # ---------------------------------------------------------------- Health (implemented)
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getEngineHealth
+      summary: Engine is running
+      x-status: implemented
+      x-owner: Dimitrije
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+  /api/health/db:
+    get:
+      tags: [Health]
+      operationId: getDatabaseHealth
+      summary: Real PostgreSQL query (SELECT 1)
+      x-status: implemented
+      x-owner: Dimitrije
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+        "503": { $ref: "#/components/responses/Unhealthy" }
+  /api/health/redis:
+    get:
+      tags: [Health]
+      operationId: getRedisHealth
+      summary: Real Redis PING
+      x-status: implemented
+      x-owner: Dimitrije
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+        "503": { $ref: "#/components/responses/Unhealthy" }
+  /api/health/worker:
+    get:
+      tags: [Health]
+      operationId: getWorkerHealth
+      summary: Celery test task executed by a worker
+      x-status: implemented
+      x-owner: Dimitrije
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+        "503": { $ref: "#/components/responses/Unhealthy" }
+
+  # ---------------------------------------------------------------- Auth (Luka)
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Register a new account (role ANGLER)
+      x-status: planned
+      x-owner: Luka
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/UserResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in and receive an access token
+      x-status: planned
+      x-owner: Luka
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke the current access token (Redis blocklist)
+      x-status: planned
+      x-owner: Luka
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------------------------------------------------------- Users (Luka)
+  /api/users/me:
+    get:
+      tags: [Users]
+      operationId: getMyProfile
+      x-status: planned
+      x-owner: Luka
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Users]
+      operationId: updateMyProfile
+      x-status: planned
+      x-owner: Luka
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/users/me/password:
+    put:
+      tags: [Users]
+      operationId: changeMyPassword
+      x-status: planned
+      x-owner: Luka
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChange" }
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------------------------------------------------------- Author requests (Luka)
+  /api/author-requests:
+    post:
+      tags: [Author requests]
+      operationId: createAuthorRequest
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ANGLER]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorRequestCreate" }
+      responses:
+        "201": { $ref: "#/components/responses/AuthorRequestResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/author-requests/me:
+    get:
+      tags: [Author requests]
+      operationId: listMyAuthorRequests
+      x-status: planned
+      x-owner: Luka
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Own requests, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuthorVerificationRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/admin/author-requests:
+    get:
+      tags: [Author requests, Administration]
+      operationId: listAuthorRequests
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/VerificationStatus" }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuthorVerificationRequest" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/admin/author-requests/{request_id}:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    patch:
+      tags: [Author requests, Administration]
+      operationId: decideAuthorRequest
+      summary: Approve (sets role AUTHOR) or reject a pending request
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorRequestDecision" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthorRequestResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ---------------------------------------------------------------- Admin users (Luka)
+  /api/admin/users:
+    get:
+      tags: [Administration]
+      operationId: listUsers
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: role
+          in: query
+          schema: { $ref: "#/components/schemas/UserRole" }
+        - name: q
+          in: query
+          description: Search in name and email
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated users
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/User" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Administration]
+      operationId: getUser
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Administration]
+      operationId: updateUserRole
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminUserUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Administration]
+      operationId: deleteUser
+      x-status: planned
+      x-owner: Luka
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ---------------------------------------------------------------- Fish species (Milos)
+  /api/fish-species:
+    get:
+      tags: [Fish species]
+      operationId: listFishSpecies
+      x-status: planned
+      x-owner: Milos
+      responses:
+        "200":
+          description: All species, sorted by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FishSpecies" }
+    post:
+      tags: [Fish species]
+      operationId: createFishSpecies
+      x-status: planned
+      x-owner: Milos
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FishSpeciesInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/FishSpecies" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ---------------------------------------------------------------- Locations (Milos)
+  /api/locations:
+    get:
+      tags: [Locations]
+      operationId: listLocations
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - { name: q, in: query, description: Search in name and description, schema: { type: string } }
+        - { name: water_type, in: query, schema: { $ref: "#/components/schemas/WaterType" } }
+        - { name: difficulty, in: query, schema: { $ref: "#/components/schemas/Difficulty" } }
+        - { name: fish_species_id, in: query, schema: { type: integer } }
+        - { name: author_id, in: query, schema: { type: integer } }
+        - { name: tag, in: query, schema: { type: string } }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [created_at, -created_at, name, -name, average_rating, -average_rating]
+            default: -created_at
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedLocations" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [Locations]
+      operationId: createLocation
+      x-status: planned
+      x-owner: Milos
+      x-roles: [AUTHOR, ADMIN]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FishingLocationInput" }
+      responses:
+        "201": { $ref: "#/components/responses/LocationResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/locations/popular:
+    get:
+      tags: [Locations]
+      operationId: listPopularLocations
+      summary: Most popular locations (cached in Redis)
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Popular locations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FishingLocation" }
+  /api/locations/{location_id}:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Locations]
+      operationId: getLocation
+      x-status: planned
+      x-owner: Milos
+      responses:
+        "200": { $ref: "#/components/responses/LocationResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Locations]
+      operationId: updateLocation
+      x-status: planned
+      x-owner: Milos
+      x-ownership: owner or ADMIN
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FishingLocationUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/LocationResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Locations]
+      operationId: deleteLocation
+      x-status: planned
+      x-owner: Milos
+      x-ownership: owner or ADMIN
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Ratings (Milos)
+  /api/locations/{location_id}/ratings:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Ratings]
+      operationId: listRatings
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Rating" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/locations/{location_id}/ratings/me:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    put:
+      tags: [Ratings]
+      operationId: rateLocation
+      summary: Create or update the current user's rating
+      x-status: planned
+      x-owner: Milos
+      x-ownership: anyone except the location's author
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RatingInput" }
+      responses:
+        "200":
+          description: Saved rating
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Rating" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Ratings]
+      operationId: deleteMyRating
+      x-status: planned
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Comments (Milos)
+  /api/locations/{location_id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Comments]
+      operationId: listComments
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated comments, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Comment" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Comments]
+      operationId: createComment
+      x-status: planned
+      x-owner: Milos
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentInput" }
+      responses:
+        "201": { $ref: "#/components/responses/CommentResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    patch:
+      tags: [Comments]
+      operationId: updateComment
+      x-status: planned
+      x-owner: Milos
+      x-ownership: comment author
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentInput" }
+      responses:
+        "200": { $ref: "#/components/responses/CommentResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Comments]
+      operationId: deleteComment
+      x-status: planned
+      x-owner: Milos
+      x-ownership: comment author or ADMIN
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Favorites (Milos)
+  /api/users/me/favorites:
+    get:
+      tags: [Favorites]
+      operationId: listMyFavorites
+      x-status: planned
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated favorites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Favorite" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/locations/{location_id}/favorite:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    put:
+      tags: [Favorites]
+      operationId: addFavorite
+      summary: Add to favorites (idempotent)
+      x-status: planned
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Favorites]
+      operationId: removeFavorite
+      x-status: planned
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Authors (Milos)
+  /api/authors/top:
+    get:
+      tags: [Authors]
+      operationId: listTopAuthors
+      summary: Top authors (cached in Redis)
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Top authors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuthorProfile" }
+  /api/authors/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Authors]
+      operationId: getAuthorProfile
+      x-status: planned
+      x-owner: Milos
+      responses:
+        "200":
+          description: Public author profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AuthorProfile" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/authors/{user_id}/locations:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Authors]
+      operationId: listAuthorLocations
+      x-status: planned
+      x-owner: Milos
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedLocations" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Following (Dusan)
+  /api/users/me/follows:
+    get:
+      tags: [Following]
+      operationId: listMyFollows
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated followed locations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/LocationFollow" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/locations/{location_id}/follow:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    put:
+      tags: [Following]
+      operationId: followLocation
+      summary: Follow a location (idempotent)
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Following]
+      operationId: unfollowLocation
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Catches (Dusan)
+  /api/catches:
+    get:
+      tags: [Catches]
+      operationId: listMyCatches
+      summary: The current user's catch diary
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: location_id, in: query, schema: { type: integer } }
+        - { name: fish_species_id, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [caught_at, -caught_at, weight_kg, -weight_kg]
+            default: -caught_at
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated catches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CatchRecord" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Catches]
+      operationId: createCatch
+      x-status: planned
+      x-owner: Dusan
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CatchRecordInput" }
+      responses:
+        "201": { $ref: "#/components/responses/CatchResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/catches/records:
+    get:
+      tags: [Catches]
+      operationId: listRecordCatches
+      summary: Heaviest catches (public, without private notes)
+      x-status: planned
+      x-owner: Dusan
+      parameters:
+        - { name: fish_species_id, in: query, schema: { type: integer } }
+        - { name: location_id, in: query, schema: { type: integer } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Record catches, heaviest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/RecordCatch" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/catches/{catch_id}:
+    parameters:
+      - $ref: "#/components/parameters/CatchId"
+    get:
+      tags: [Catches]
+      operationId: getCatch
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: owner or ADMIN
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/CatchResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Catches]
+      operationId: updateCatch
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: owner or ADMIN
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CatchRecordUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/CatchResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Catches]
+      operationId: deleteCatch
+      x-status: planned
+      x-owner: Dusan
+      x-ownership: owner or ADMIN
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Weather (Dimitrije)
+  /api/locations/{location_id}/weather:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Weather]
+      operationId: getLocationWeather
+      summary: Forecast for a location (cached; last-known fallback with is_stale)
+      x-status: planned
+      x-owner: Dimitrije
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Forecast
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/WeatherForecast" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /api/locations/{location_id}/suitability:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Weather]
+      operationId: getFishingSuitability
+      x-status: planned
+      x-owner: Dimitrije
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Fishing suitability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/FishingSuitability" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  # ---------------------------------------------------------------- Statistics & reports (Dusan)
+  /api/admin/statistics:
+    get:
+      tags: [Statistics and reports]
+      operationId: getAdminStatistics
+      x-status: planned
+      x-owner: Dusan
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminStatistics" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/admin/reports:
+    post:
+      tags: [Statistics and reports]
+      operationId: requestReport
+      summary: Queue PDF report generation in the Celery worker
+      x-status: planned
+      x-owner: Dusan
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportRequest" }
+      responses:
+        "202": { $ref: "#/components/responses/ReportResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/admin/reports/{report_id}:
+    parameters:
+      - $ref: "#/components/parameters/ReportId"
+    get:
+      tags: [Statistics and reports]
+      operationId: getReport
+      x-status: planned
+      x-owner: Dusan
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/ReportResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/admin/reports/{report_id}/download:
+    parameters:
+      - $ref: "#/components/parameters/ReportId"
+    get:
+      tags: [Statistics and reports]
+      operationId: downloadReport
+      x-status: planned
+      x-owner: Dusan
+      x-roles: [ADMIN]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The PDF file
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token; `sub` = user id as string, `role` claim is a UI hint only.
+
+  parameters:
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PerPage: { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+    LocationId: { name: location_id, in: path, required: true, schema: { type: integer } }
+    UserId: { name: user_id, in: path, required: true, schema: { type: integer } }
+    CatchId: { name: catch_id, in: path, required: true, schema: { type: integer } }
+    CommentId: { name: comment_id, in: path, required: true, schema: { type: integer } }
+    RequestId: { name: request_id, in: path, required: true, schema: { type: integer } }
+    ReportId: { name: report_id, in: path, required: true, schema: { type: string, format: uuid } }
+
+  responses:
+    Healthy:
+      description: Dependency reachable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/HealthResponse" }
+    Unhealthy:
+      description: Dependency unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/HealthResponse" }
+    NoContent:
+      description: No content
+    ValidationError:
+      description: Invalid input (VALIDATION_ERROR / BAD_REQUEST)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token; or wrong credentials
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    Forbidden:
+      description: Wrong role or not the owner (FORBIDDEN)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    NotFound:
+      description: Resource not found (NOT_FOUND)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    Conflict:
+      description: Duplicate, still referenced, or wrong state (CONFLICT)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    TooManyRequests:
+      description: Temporarily locked after failed logins; details.retry_after_seconds
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    ServiceUnavailable:
+      description: Dependency unavailable and no fallback data (DEPENDENCY_UNAVAILABLE)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    UserResponse:
+      description: A user
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/User" }
+    AuthorRequestResponse:
+      description: An author verification request
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/AuthorVerificationRequest" }
+    LocationResponse:
+      description: A fishing location
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/FishingLocation" }
+    PaginatedLocations:
+      description: Paginated fishing locations
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/FishingLocation" }
+              meta: { $ref: "#/components/schemas/PaginationMeta" }
+    CommentResponse:
+      description: A comment
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/Comment" }
+    CatchResponse:
+      description: A catch record
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/CatchRecord" }
+    ReportResponse:
+      description: A report job
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/Report" }
+
+  schemas:
+    # ------------------------------------------------------------ envelopes
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status: { type: string, enum: [ok, error] }
+        service: { type: string }
+        timestamp: { type: string, format: date-time }
+        details: { type: object, additionalProperties: true }
+        error: { $ref: "#/components/schemas/APIError" }
+    APIError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [VALIDATION_ERROR] }
+        message: { type: string }
+        details:
+          description: For VALIDATION_ERROR, field name → list of messages
+          type: object
+          additionalProperties: true
+    APIErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/APIError" }
+    PaginationMeta:
+      type: object
+      required: [page, per_page, total, pages]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        pages: { type: integer }
+
+    # ------------------------------------------------------------ enums
+    UserRole: { type: string, enum: [ANGLER, AUTHOR, ADMIN] }
+    Gender: { type: string, enum: [MALE, FEMALE, OTHER] }
+    VerificationStatus: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+    WaterType: { type: string, enum: [RIVER, LAKE, RESERVOIR, POND, CANAL, SEA] }
+    Difficulty: { type: string, enum: [EASY, MEDIUM, HARD] }
+    Season: { type: string, enum: [SPRING, SUMMER, AUTUMN, WINTER, ALL_YEAR] }
+    TimeOfDay: { type: string, enum: [DAWN, MORNING, AFTERNOON, EVENING, NIGHT, ANY_TIME] }
+    SuitabilityLevel: { type: string, enum: [POOR, FAIR, GOOD, EXCELLENT] }
+    ReportType: { type: string, enum: [USERS, LOCATIONS, CATCHES] }
+    ReportStatus: { type: string, enum: [PENDING, RUNNING, COMPLETED, FAILED] }
+
+    # ------------------------------------------------------------ users (Luka)
+    PublicUser:
+      type: object
+      required: [id, first_name, last_name, role, profile_image_url]
+      properties:
+        id: { type: integer }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        profile_image_url: { type: [string, "null"] }
+    User:
+      type: object
+      required: [id, first_name, last_name, role, profile_image_url, email, date_of_birth, gender,
+        country, street, street_number, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        profile_image_url: { type: [string, "null"] }
+        email: { type: string, format: email }
+        date_of_birth: { type: string, format: date }
+        gender: { $ref: "#/components/schemas/Gender" }
+        country: { type: string }
+        street: { type: string }
+        street_number: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AuthorProfile:
+      type: object
+      required: [id, first_name, last_name, role, profile_image_url, location_count, average_rating]
+      properties:
+        id: { type: integer }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        profile_image_url: { type: [string, "null"] }
+        location_count: { type: integer }
+        average_rating: { type: [number, "null"] }
+    RegisterRequest:
+      type: object
+      required: [first_name, last_name, email, password, date_of_birth, gender, country, street, street_number]
+      properties:
+        first_name: { type: string, maxLength: 80 }
+        last_name: { type: string, maxLength: 80 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, minLength: 8 }
+        date_of_birth: { type: string, format: date }
+        gender: { $ref: "#/components/schemas/Gender" }
+        country: { type: string, maxLength: 80 }
+        street: { type: string, maxLength: 120 }
+        street_number: { type: string, maxLength: 20 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    LoginResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds until expiry }
+        user: { $ref: "#/components/schemas/User" }
+    UserUpdate:
+      type: object
+      description: Any subset; email and role cannot be changed here.
+      properties:
+        first_name: { type: string, maxLength: 80 }
+        last_name: { type: string, maxLength: 80 }
+        date_of_birth: { type: string, format: date }
+        gender: { $ref: "#/components/schemas/Gender" }
+        country: { type: string, maxLength: 80 }
+        street: { type: string, maxLength: 120 }
+        street_number: { type: string, maxLength: 20 }
+        profile_image_url: { type: [string, "null"], maxLength: 500 }
+    PasswordChange:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string }
+        new_password: { type: string, minLength: 8 }
+    AdminUserUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/UserRole" }
+    AuthorRequestCreate:
+      type: object
+      required: [motivation]
+      properties:
+        motivation: { type: string, minLength: 1, maxLength: 2000 }
+    AuthorRequestDecision:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [APPROVED, REJECTED] }
+        admin_comment: { type: [string, "null"], maxLength: 2000 }
+    AuthorVerificationRequest:
+      type: object
+      required: [id, user, status, motivation, admin_comment, reviewed_by_id, reviewed_at, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        user: { $ref: "#/components/schemas/PublicUser" }
+        status: { $ref: "#/components/schemas/VerificationStatus" }
+        motivation: { type: string }
+        admin_comment: { type: [string, "null"] }
+        reviewed_by_id: { type: [integer, "null"] }
+        reviewed_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    # ------------------------------------------------------------ locations (Milos)
+    FishSpecies:
+      type: object
+      required: [id, name, scientific_name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        scientific_name: { type: [string, "null"] }
+    FishSpeciesInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 80 }
+        scientific_name: { type: [string, "null"], maxLength: 120 }
+    LocationSummary:
+      type: object
+      required: [id, name, latitude, longitude]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+    FishingLocation:
+      type: object
+      required: [id, author, name, description, latitude, longitude, water_type, fish_species,
+        recommended_season, recommended_time_of_day, recommended_duration_hours, difficulty,
+        recommended_anglers, equipment_and_bait, fishing_technique, image_url, tags, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        author: { $ref: "#/components/schemas/PublicUser" }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        water_type: { $ref: "#/components/schemas/WaterType" }
+        fish_species:
+          type: array
+          items: { $ref: "#/components/schemas/FishSpecies" }
+        recommended_season: { $ref: "#/components/schemas/Season" }
+        recommended_time_of_day: { $ref: "#/components/schemas/TimeOfDay" }
+        recommended_duration_hours: { type: number }
+        difficulty: { $ref: "#/components/schemas/Difficulty" }
+        recommended_anglers: { type: integer }
+        equipment_and_bait: { type: [string, "null"] }
+        fishing_technique: { type: [string, "null"] }
+        image_url: { type: [string, "null"] }
+        tags: { type: array, items: { type: string } }
+        average_rating: { type: [number, "null"], description: Added by the ratings feature }
+        rating_count: { type: integer, description: Added by the ratings feature }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    FishingLocationInput:
+      type: object
+      required: [name, latitude, longitude, water_type, fish_species_ids, recommended_season,
+        recommended_time_of_day, recommended_duration_hours, difficulty, recommended_anglers]
+      properties: &locationInputProperties
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"] }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        water_type: { $ref: "#/components/schemas/WaterType" }
+        fish_species_ids: { type: array, items: { type: integer }, minItems: 1 }
+        recommended_season: { $ref: "#/components/schemas/Season" }
+        recommended_time_of_day: { $ref: "#/components/schemas/TimeOfDay" }
+        recommended_duration_hours: { type: number, exclusiveMinimum: 0, maximum: 720 }
+        difficulty: { $ref: "#/components/schemas/Difficulty" }
+        recommended_anglers: { type: integer, minimum: 1, maximum: 50 }
+        equipment_and_bait: { type: [string, "null"] }
+        fishing_technique: { type: [string, "null"], maxLength: 200 }
+        image_url: { type: [string, "null"], maxLength: 500 }
+        tags: { type: array, items: { type: string, maxLength: 40 }, maxItems: 10 }
+    FishingLocationUpdate:
+      type: object
+      description: Any subset of FishingLocationInput.
+      properties: *locationInputProperties
+    Rating:
+      type: object
+      required: [id, location_id, user_id, score, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        location_id: { type: integer }
+        user_id: { type: integer }
+        score: { type: integer, minimum: 1, maximum: 5 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    RatingInput:
+      type: object
+      required: [score]
+      properties:
+        score: { type: integer, minimum: 1, maximum: 5 }
+    Comment:
+      type: object
+      required: [id, location_id, author, content, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        location_id: { type: integer }
+        author: { $ref: "#/components/schemas/PublicUser" }
+        content: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CommentInput:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 2000 }
+    Favorite:
+      type: object
+      required: [location, created_at]
+      properties:
+        location: { $ref: "#/components/schemas/FishingLocation" }
+        created_at: { type: string, format: date-time }
+
+    # ------------------------------------------------------------ catches (Dusan)
+    LocationFollow:
+      type: object
+      required: [location, created_at]
+      properties:
+        location: { $ref: "#/components/schemas/FishingLocation" }
+        created_at: { type: string, format: date-time }
+    CatchRecord:
+      type: object
+      required: [id, user_id, location, fish_species, weight_kg, length_cm, caught_at, notes, image_url,
+        created_at, updated_at]
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/LocationSummary" }
+            - { type: "null" }
+        fish_species: { $ref: "#/components/schemas/FishSpecies" }
+        weight_kg: { type: number, exclusiveMinimum: 0 }
+        length_cm: { type: [number, "null"] }
+        caught_at: { type: string, format: date-time }
+        notes: { type: [string, "null"], description: Private to the owner }
+        image_url: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CatchRecordInput:
+      type: object
+      required: [fish_species_id, weight_kg, caught_at]
+      properties: &catchInputProperties
+        location_id: { type: [integer, "null"] }
+        fish_species_id: { type: integer }
+        weight_kg: { type: number, exclusiveMinimum: 0 }
+        length_cm: { type: [number, "null"], exclusiveMinimum: 0 }
+        caught_at: { type: string, format: date-time }
+        notes: { type: [string, "null"], maxLength: 2000 }
+        image_url: { type: [string, "null"], maxLength: 500 }
+    CatchRecordUpdate:
+      type: object
+      description: Any subset of CatchRecordInput.
+      properties: *catchInputProperties
+    RecordCatch:
+      type: object
+      required: [catch_id, fish_species, weight_kg, length_cm, caught_at, angler, location]
+      properties:
+        catch_id: { type: integer }
+        fish_species: { $ref: "#/components/schemas/FishSpecies" }
+        weight_kg: { type: number }
+        length_cm: { type: [number, "null"] }
+        caught_at: { type: string, format: date-time }
+        angler: { $ref: "#/components/schemas/PublicUser" }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/LocationSummary" }
+            - { type: "null" }
+    AdminStatistics:
+      type: object
+      required: [users_by_role, total_locations, total_catches, catches_last_30_days, top_locations, generated_at]
+      properties:
+        users_by_role:
+          type: object
+          required: [ANGLER, AUTHOR, ADMIN]
+          properties:
+            ANGLER: { type: integer }
+            AUTHOR: { type: integer }
+            ADMIN: { type: integer }
+        total_locations: { type: integer }
+        total_catches: { type: integer }
+        catches_last_30_days: { type: integer }
+        top_locations:
+          type: array
+          items:
+            type: object
+            required: [location, catch_count]
+            properties:
+              location: { $ref: "#/components/schemas/LocationSummary" }
+              catch_count: { type: integer }
+        generated_at: { type: string, format: date-time }
+    ReportRequest:
+      type: object
+      required: [type]
+      properties:
+        type: { $ref: "#/components/schemas/ReportType" }
+        from: { type: [string, "null"], format: date }
+        to: { type: [string, "null"], format: date }
+    Report:
+      type: object
+      required: [id, type, status, requested_at, completed_at, download_url, error]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/ReportType" }
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        requested_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        download_url: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+
+    # ------------------------------------------------------------ weather (Dimitrije)
+    WeatherConditions:
+      type: object
+      required: [time, temperature_c, pressure_hpa, wind_speed_kmh, wind_direction_deg, precipitation_mm,
+        cloud_cover_pct, humidity_pct]
+      properties:
+        time: { type: string, format: date-time }
+        temperature_c: { type: number }
+        pressure_hpa: { type: number }
+        wind_speed_kmh: { type: number }
+        wind_direction_deg: { type: number, minimum: 0, maximum: 360 }
+        precipitation_mm: { type: number, minimum: 0 }
+        cloud_cover_pct: { type: number, minimum: 0, maximum: 100 }
+        humidity_pct: { type: number, minimum: 0, maximum: 100 }
+    WeatherForecast:
+      type: object
+      required: [location_id, source, fetched_at, is_stale, current, hourly]
+      properties:
+        location_id: { type: integer }
+        source: { type: string }
+        fetched_at: { type: string, format: date-time }
+        is_stale: { type: boolean, description: true when serving the last known forecast }
+        current: { $ref: "#/components/schemas/WeatherConditions" }
+        hourly:
+          type: array
+          items: { $ref: "#/components/schemas/WeatherConditions" }
+    SuitabilityFactor:
+      type: object
+      required: [name, score, weight, description]
+      properties:
+        name: { type: string }
+        score: { type: number, minimum: 0, maximum: 100 }
+        weight: { type: number, minimum: 0, maximum: 1 }
+        description: { type: string }
+    FishingSuitability:
+      type: object
+      required: [location_id, score, level, factors, calculated_at, forecast_fetched_at, is_stale]
+      properties:
+        location_id: { type: integer }
+        score: { type: number, minimum: 0, maximum: 100 }
+        level: { $ref: "#/components/schemas/SuitabilityLevel" }
+        factors:
+          type: array
+          items: { $ref: "#/components/schemas/SuitabilityFactor" }
+        calculated_at: { type: string, format: date-time }
+        forecast_fetched_at: { type: string, format: date-time }
+        is_stale: { type: boolean }

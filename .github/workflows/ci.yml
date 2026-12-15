@@ -1,0 +1,177 @@
+name: CI
+
+# The team pushes directly to main, so CI reports problems after they land on main.
+# Test locally before pushing (see docs/GIT_WORKFLOW.md). No deployment happens here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Client (lint, typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: TypeScript check
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build
+
+  engine:
+    name: Engine (migrations, seed, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: drstim21
+          POSTGRES_USER: drstim21
+          POSTGRES_PASSWORD: ci_only_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U drstim21 -d drstim21"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FLASK_APP: run.py
+      # Migration and seed checks run against a fresh development-style database.
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://drstim21:ci_only_password@localhost:5432/drstim21
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      CELERY_RESULT_BACKEND: redis://localhost:6379/2
+      # Pytest uses its own database and Redis DB 15, and must not skip them.
+      TEST_DATABASE_URL: postgresql+psycopg://drstim21:ci_only_password@localhost:5432/drstim21_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+      REQUIRE_INTEGRATION_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create test database
+        run: |
+          python - <<'EOF'
+          import psycopg
+          with psycopg.connect("postgresql://drstim21:ci_only_password@localhost:5432/drstim21", autocommit=True) as conn:
+              conn.execute('CREATE DATABASE "drstim21_test" OWNER "drstim21"')
+          EOF
+
+      - name: "Migrations: upgrade on an empty database"
+        run: flask db upgrade
+
+      - name: "Migrations: models and migrations are in sync"
+        run: flask db check
+
+      - name: "Migrations: single head"
+        run: |
+          heads=$(flask db heads | grep -c "(head)")
+          echo "heads: $heads"
+          test "$heads" -eq 1
+
+      - name: "Migrations: downgrade to base and upgrade again"
+        run: |
+          flask db downgrade base
+          flask db upgrade
+          flask db current
+
+      - name: "Seed: first run creates data"
+        run: flask seed-dev
+
+      - name: "Seed: second run is idempotent"
+        run: |
+          flask seed-dev
+          python - <<'EOF'
+          import psycopg
+          expected = {"users": 6, "fish_species": 9, "fishing_locations": 7}
+          with psycopg.connect("postgresql://drstim21:ci_only_password@localhost:5432/drstim21") as conn:
+              for table, count in expected.items():
+                  actual = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                  print(f"{table}: {actual}")
+                  assert actual == count, f"{table}: expected {count}, got {actual}"
+              hashes = conn.execute("SELECT count(*) FROM users WHERE password_hash NOT LIKE 'scrypt:%'").fetchone()[0]
+              assert hashes == 0, "every seeded password must be hashed"
+          EOF
+
+      - name: "Dev token: command works in development"
+        run: flask dev-token admin@example.com --minutes 1 > /dev/null
+
+      - name: Model and constraint tests
+        run: pytest tests/test_models.py
+
+      - name: All other backend tests (PostgreSQL + Redis integration)
+        run: pytest --ignore=tests/test_models.py -rs
+
+  contracts:
+    name: API contract (OpenAPI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install validator
+        run: pip install openapi-spec-validator==0.9.0
+
+      - name: Validate docs/openapi.yaml
+        run: openapi-spec-validator docs/openapi.yaml
+
+  compose:
+    name: Docker Compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create .env from template
+        run: cp .env.example .env
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
