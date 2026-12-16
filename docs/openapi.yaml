@@ -421,9 +421,9 @@ paths:
     post:
       tags: [Locations]
       operationId: createLocation
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
-      x-roles: [AUTHOR, ADMIN]
+      x-roles: [AUTHOR]
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -470,9 +470,9 @@ paths:
     patch:
       tags: [Locations]
       operationId: updateLocation
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
-      x-ownership: owner or ADMIN
+      x-ownership: owner only
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -488,9 +488,9 @@ paths:
     delete:
       tags: [Locations]
       operationId: deleteLocation
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
-      x-ownership: owner or ADMIN
+      x-ownership: owner only
       security: [{ bearerAuth: [] }]
       responses:
         "204": { $ref: "#/components/responses/NoContent" }

@@ -213,8 +213,8 @@ A species that is still referenced cannot be deleted (RESTRICT).
 Target species are in `location_fish_species`; tags are a PostgreSQL array because
 they are free-form labels without their own attributes (filter with `tags @> ARRAY['boat required']`).
 
-Ownership: the author (`author_id`) or an ADMIN may edit/delete a location. Only
-users with role `AUTHOR` or `ADMIN` may create one (checked in the API).
+Only an `AUTHOR` may create a location. Only its publisher (`author_id`) may edit or
+delete it, with no administrator exception.
 
 ### `location_fish_species` ✅
 

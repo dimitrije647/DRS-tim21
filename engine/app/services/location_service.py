@@ -1,16 +1,19 @@
-"""Fishing location queries."""
+"""Fishing location queries and mutations."""
 
 from collections.abc import Mapping
+from decimal import Decimal
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
-from app.models.enums import Difficulty, WaterType
-from app.models.location import MAX_TAG_LENGTH, FishingLocation, FishSpecies
+from app.models.enums import Difficulty, Season, TimeOfDay, WaterType
+from app.models.location import MAX_TAG_LENGTH, MAX_TAGS, FishingLocation, FishSpecies
+from app.models.user import User
 from app.utils.errors import NotFoundError, ValidationError
 from app.utils.pagination import paginate
-from app.utils.validation import parse_enum
+from app.utils.time import utc_now
+from app.utils.validation import parse_enum, require_fields
 
 _SORTS = {
     "created_at": (FishingLocation.created_at.asc(), FishingLocation.id.asc()),
@@ -85,3 +88,143 @@ def get_location(location_id: int) -> FishingLocation:
     if location is None:
         raise NotFoundError()
     return location
+
+
+def _valid_text(value: object) -> bool:
+    if not isinstance(value, str) or "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _resolve_species(ids: object) -> list[FishSpecies]:
+    if not isinstance(ids, list) or not ids:
+        raise ValueError("Provide at least one fish species ID.")
+    if any(type(item) is not int or not 1 <= item <= 2_147_483_647 for item in ids):
+        raise ValueError("Species IDs must be positive 32-bit integers.")
+    unique_ids = set(ids)
+    statement = select(FishSpecies).where(FishSpecies.id.in_(unique_ids)).order_by(FishSpecies.name)
+    species = list(db.session.scalars(statement))
+    if len(species) != len(unique_ids):
+        raise ValueError("One or more fish species do not exist.")
+    return species
+
+
+def _validate_location(data: dict, *, partial: bool) -> dict:
+    """Build only writable values without changing a persistent location."""
+    enums = {
+        "water_type": WaterType,
+        "recommended_season": Season,
+        "recommended_time_of_day": TimeOfDay,
+        "difficulty": Difficulty,
+    }
+    # Minimum, maximum and fractional digits supported by the database.
+    numbers = {
+        "latitude": (-90, 90, 6),
+        "longitude": (-180, 180, 6),
+        "recommended_duration_hours": (Decimal("0.1"), 720, 1),
+    }
+    values = {}
+    errors = {}
+    required = ("name", "fish_species_ids", "recommended_anglers", *enums, *numbers)
+    if partial:
+        required = tuple(field for field in required if field in data)
+    try:
+        require_fields(data, *required)
+    except ValidationError as exc:
+        errors.update(exc.details)
+
+    for field, limit in (
+        ("name", 120), ("description", None), ("equipment_and_bait", None),
+        ("fishing_technique", 200), ("image_url", 500),
+    ):
+        if field not in data or field in errors:
+            continue
+        value = data[field]
+        if value is None:
+            values[field] = None
+        elif not _valid_text(value):
+            errors[field] = ["Must be a valid string."]
+        elif limit and len(value.strip()) > limit:
+            errors[field] = [f"Must be at most {limit} characters long."]
+        else:
+            values[field] = value.strip() or None
+
+    for field, enum_class in enums.items():
+        if field not in data or field in errors:
+            continue
+        value = data[field]
+        try:
+            parsed = parse_enum(enum_class, value.strip() if isinstance(value, str) else value, field)
+        except ValidationError as exc:
+            errors.update(exc.details)
+        else:
+            values[field] = parsed
+
+    for field, (minimum, maximum, scale) in numbers.items():
+        if field not in data or field in errors:
+            continue
+        raw = data[field]
+        if type(raw) not in (int, float):
+            errors[field] = ["Must be a number."]
+            continue
+        number = Decimal(str(raw))
+        if not number.is_finite() or not minimum <= number <= maximum:
+            errors[field] = [f"Must be between {minimum} and {maximum}."]
+        elif number != round(number, scale):
+            errors[field] = [f"Use at most {scale} decimal places."]
+        else:
+            values[field] = number
+
+    anglers = data.get("recommended_anglers")
+    if "recommended_anglers" in data and "recommended_anglers" not in errors:
+        if type(anglers) is not int or not 1 <= anglers <= 50:
+            errors["recommended_anglers"] = ["Must be an integer between 1 and 50."]
+        else:
+            values["recommended_anglers"] = anglers
+
+    tags = data.get("tags", [])
+    if not isinstance(tags, list) or len(tags) > MAX_TAGS:
+        errors["tags"] = [f"Provide an array of at most {MAX_TAGS} tags."]
+    elif any(not _valid_text(tag) or len(tag) > MAX_TAG_LENGTH for tag in tags):
+        errors["tags"] = [f"Tags must be strings of at most {MAX_TAG_LENGTH} characters."]
+    elif "tags" in data:
+        try:
+            # Run the model's tag validator before touching the persisted row.
+            values["tags"] = FishingLocation(tags=tags).tags
+        except ValueError as exc:
+            errors["tags"] = [str(exc)]
+
+    if "fish_species_ids" in data and "fish_species_ids" not in errors:
+        try:
+            values["fish_species"] = _resolve_species(data["fish_species_ids"])
+        except ValueError as exc:
+            errors["fish_species_ids"] = [str(exc)]
+    if errors:
+        raise ValidationError(details=errors)
+    return values
+
+
+def create_location(author: User, data: dict) -> FishingLocation:
+    location = FishingLocation(author_id=author.id, **_validate_location(data, partial=False))
+    db.session.add(location)
+    db.session.commit()
+    return location
+
+
+def update_location(location: FishingLocation, data: dict) -> None:
+    values = _validate_location(data, partial=True)
+    # Association-table writes alone do not trigger TimestampMixin.onupdate.
+    if "fish_species" in values and values["fish_species"] != location.fish_species:
+        location.updated_at = utc_now()
+    for field, value in values.items():
+        setattr(location, field, value)
+    db.session.commit()
+
+
+def delete_location(location: FishingLocation) -> None:
+    db.session.delete(location)
+    db.session.commit()

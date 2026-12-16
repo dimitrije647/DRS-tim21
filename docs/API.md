@@ -201,9 +201,9 @@ An admin cannot demote or delete their own account (`409`).
 | GET | `/api/locations` | 🔓 | – | – | `?q=&water_type=&difficulty=&fish_species_id=&author_id=&tag=&sort=&page=&per_page=` | Paginated `FishingLocation` | 200, 400 |
 | GET | `/api/locations/popular` | 🔓 | – | – | `?limit=` (default 10, max 50) | `FishingLocation[]` | 200 |
 | GET | `/api/locations/{location_id}` | 🔓 | – | – | – | `FishingLocation` | 200 |
-| POST | `/api/locations` | 🔐 | AUTHOR, ADMIN | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 403 |
-| PATCH | `/api/locations/{location_id}` | 🔐 | any | owner or ADMIN | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 403 |
-| DELETE | `/api/locations/{location_id}` | 🔐 | any | owner or ADMIN | – | – | 204, 403 |
+| POST | `/api/locations` | 🔐 | AUTHOR | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 401, 403 |
+| PATCH | `/api/locations/{location_id}` | 🔐 | any | owner only | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 401, 403, 404 |
+| DELETE | `/api/locations/{location_id}` | 🔐 | any | owner only | – | – | 204, 401, 403, 404 |
 
 Sort fields: `created_at` (default `-created_at`), `name`, `average_rating`.
 
