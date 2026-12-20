@@ -269,6 +269,17 @@ planned and will be implemented in the location-following feature.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/catches/records` | 🔓 | – | – | `?fish_species_id=&location_id=&limit=` | `RecordCatch[]` (heaviest per species, heaviest first) | 200, 400 |
 
+### Location catches — Dusan
+
+| Method | Path | Auth | Role | Own | Request | Response | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/locations/{location_id}/catches` | 🔓 | – | – | `?page=&per_page=` | Paginated public catches | 200, 400, 404 |
+
+Returns public catches at the selected fishing location, newest first.
+Private notes and email addresses are excluded from the response.
+
+The location catches endpoint is implemented.
+
 ### Weather and fishing suitability — Dimitrije
 
 | Method | Path | Auth | Role | Own | Request | Response | Status |

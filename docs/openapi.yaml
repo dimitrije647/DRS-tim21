@@ -927,6 +927,42 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/locations/{location_id}/catches:
+    parameters:
+      - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Catches]
+      operationId: listLocationCatches
+      summary: Public catches at a fishing location, newest first
+      x-status: implemented
+      x-owner: Dusan
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated public catches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/RecordCatch"
+                        - type: object
+                          required: [image_url]
+                          properties:
+                            image_url:
+                              type: [string, "null"]
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   # ---------------------------------------------------------------- Weather (Dimitrije)
   /api/locations/{location_id}/weather:
     parameters:
