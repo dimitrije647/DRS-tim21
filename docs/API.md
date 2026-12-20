@@ -4,10 +4,9 @@ Shared agreement for the Engine REST API. The machine-readable version is
 [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, validated in CI). Real-time events are in
 [WEBSOCKET.md](WEBSOCKET.md). Frontend types: `client/src/types/`.
 
-> **Status.** Only the **health endpoints are implemented**. Every other endpoint
-> is a **planned contract** for the owner to implement. The Engine returns
-> `404 NOT_FOUND` for planned endpoints until they exist; there are no placeholder
-> or fake responses.
+> **Status.** See `x-status` in [openapi.yaml](openapi.yaml) for the current REST
+> implementation status of each endpoint. Planned endpoints are contracts for
+> their owners to implement; there are no placeholder or fake responses.
 
 - Base URL (local): `http://localhost:5000/api`
 - Format: JSON (`Content-Type: application/json`), UTF-8; field names `snake_case`
@@ -260,13 +259,15 @@ Sort fields: `created_at` (default `-created_at`), `name`, `average_rating`.
 | PATCH | `/api/catches/{catch_id}` | 🔐 | any | owner or ADMIN | partial `CatchRecordInput` | `CatchRecord` | 200, 400, 403 |
 | DELETE | `/api/catches/{catch_id}` | 🔐 | any | owner or ADMIN | – | – | 204, 403 |
 
-Creating a catch at a location emits `catch:recorded` and `location:catch_recorded`.
+Catch CRUD and record catch REST endpoints are implemented.
+The `catch:recorded` and `location:catch_recorded` WebSocket notifications are
+planned and will be implemented in the location-following feature.
 
 ### Record catches — Dusan
 
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/catches/records` | 🔓 | – | – | `?fish_species_id=&location_id=&limit=` | `RecordCatch[]` (heaviest first) | 200, 400 |
+| GET | `/api/catches/records` | 🔓 | – | – | `?fish_species_id=&location_id=&limit=` | `RecordCatch[]` (heaviest per species, heaviest first) | 200, 400 |
 
 ### Weather and fishing suitability — Dimitrije
 

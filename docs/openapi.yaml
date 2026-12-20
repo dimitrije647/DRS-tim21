@@ -5,7 +5,7 @@ info:
   description: |
     Shared API contract for the DRS Tim 21 Engine (see docs/API.md for conventions).
 
-    Only operations with `x-status: implemented` exist today (health checks).
+    Operations with `x-status: implemented` have working REST handlers.
     Operations with `x-status: planned` are the agreed contract that each owner
     (`x-owner`) implements. `x-roles` lists the required roles (not hierarchical)
     and `x-ownership` describes the ownership rule, if any.
@@ -810,7 +810,7 @@ paths:
       tags: [Catches]
       operationId: listMyCatches
       summary: The current user's catch diary
-      x-status: planned
+      x-status: implemented
       x-owner: Dusan
       x-ownership: self
       security: [{ bearerAuth: [] }]
@@ -845,7 +845,7 @@ paths:
     post:
       tags: [Catches]
       operationId: createCatch
-      x-status: planned
+      x-status: implemented
       x-owner: Dusan
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -861,8 +861,8 @@ paths:
     get:
       tags: [Catches]
       operationId: listRecordCatches
-      summary: Heaviest catches (public, without private notes)
-      x-status: planned
+      summary: Heaviest catch per fish species (public, without private notes)
+      x-status: implemented
       x-owner: Dusan
       parameters:
         - { name: fish_species_id, in: query, schema: { type: integer } }
@@ -887,7 +887,7 @@ paths:
     get:
       tags: [Catches]
       operationId: getCatch
-      x-status: planned
+      x-status: implemented
       x-owner: Dusan
       x-ownership: owner or ADMIN
       security: [{ bearerAuth: [] }]
@@ -899,7 +899,7 @@ paths:
     patch:
       tags: [Catches]
       operationId: updateCatch
-      x-status: planned
+      x-status: implemented
       x-owner: Dusan
       x-ownership: owner or ADMIN
       security: [{ bearerAuth: [] }]
@@ -917,7 +917,7 @@ paths:
     delete:
       tags: [Catches]
       operationId: deleteCatch
-      x-status: planned
+      x-status: implemented
       x-owner: Dusan
       x-ownership: owner or ADMIN
       security: [{ bearerAuth: [] }]
