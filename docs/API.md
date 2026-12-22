@@ -204,7 +204,11 @@ An admin cannot demote or delete their own account (`409`).
 | PATCH | `/api/locations/{location_id}` | 🔐 | any | owner only | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 401, 403, 404 |
 | DELETE | `/api/locations/{location_id}` | 🔐 | any | owner only | – | – | 204, 401, 403, 404 |
 
-Sort fields: `created_at` (default `-created_at`), `name`, `average_rating`.
+The public list and detail `GET` endpoints are implemented. The popular-locations endpoint remains planned.
+
+Sort fields currently supported by the list endpoint: `-created_at` (default, newest first),
+`created_at` (oldest first), `name` (ascending), and `-name` (descending). Sorting by
+`average_rating` is planned with the ratings feature and is not currently accepted.
 
 ### Ratings — Milos
 

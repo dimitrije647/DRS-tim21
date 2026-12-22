@@ -398,20 +398,20 @@ paths:
     get:
       tags: [Locations]
       operationId: listLocations
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
       parameters:
         - { name: q, in: query, description: Search in name and description, schema: { type: string } }
         - { name: water_type, in: query, schema: { $ref: "#/components/schemas/WaterType" } }
         - { name: difficulty, in: query, schema: { $ref: "#/components/schemas/Difficulty" } }
-        - { name: fish_species_id, in: query, schema: { type: integer } }
-        - { name: author_id, in: query, schema: { type: integer } }
+        - { name: fish_species_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: author_id, in: query, schema: { type: integer, minimum: 1 } }
         - { name: tag, in: query, schema: { type: string } }
         - name: sort
           in: query
           schema:
             type: string
-            enum: [created_at, -created_at, name, -name, average_rating, -average_rating]
+            enum: [created_at, -created_at, name, -name]
             default: -created_at
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
@@ -462,7 +462,7 @@ paths:
     get:
       tags: [Locations]
       operationId: getLocation
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
       responses:
         "200": { $ref: "#/components/responses/LocationResponse" }
