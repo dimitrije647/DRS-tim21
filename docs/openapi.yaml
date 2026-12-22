@@ -77,7 +77,7 @@ paths:
       tags: [Auth]
       operationId: register
       summary: Register a new account (role ANGLER)
-      x-status: planned
+      x-status: implemented
       x-owner: Luka
       requestBody:
         required: true
@@ -93,7 +93,7 @@ paths:
       tags: [Auth]
       operationId: login
       summary: Log in and receive an access token
-      x-status: planned
+      x-status: implemented
       x-owner: Luka
       requestBody:
         required: true
@@ -118,7 +118,7 @@ paths:
       tags: [Auth]
       operationId: logout
       summary: Revoke the current access token (Redis blocklist)
-      x-status: planned
+      x-status: implemented
       x-owner: Luka
       security: [{ bearerAuth: [] }]
       responses:
@@ -1313,7 +1313,7 @@ components:
         first_name: { type: string, maxLength: 80 }
         last_name: { type: string, maxLength: 80 }
         email: { type: string, format: email, maxLength: 255 }
-        password: { type: string, minLength: 8 }
+        password: { type: string, minLength: 8, maxLength: 128, description: At least one letter and one digit }
         date_of_birth: { type: string, format: date }
         gender: { $ref: "#/components/schemas/Gender" }
         country: { type: string, maxLength: 80 }

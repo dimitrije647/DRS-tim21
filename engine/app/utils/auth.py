@@ -42,12 +42,15 @@ from flask_jwt_extended import (
 )
 from flask_jwt_extended import get_current_user as jwt_current_user
 from flask_jwt_extended.internal_utils import verify_token_not_blocklisted
+from flask import current_app
 from jwt import get_unverified_header
+from redis.exceptions import RedisError
 
-from app.extensions import db
+from app.extensions import db, redis_client
 from app.models.enums import UserRole
 from app.models.user import User
-from app.utils.errors import ForbiddenError, NotFoundError
+from app.utils.errors import ApiError, ForbiddenError, NotFoundError
+from app.utils.redis_keys import redis_key
 
 # Any authenticated user (valid access token for an existing account).
 login_required = jwt_required()
@@ -64,6 +67,24 @@ def register_jwt_callbacks(jwt: JWTManager) -> None:
             return db.session.get(User, int(payload["sub"]))
         except (KeyError, TypeError, ValueError):
             return None
+
+    @jwt.token_in_blocklist_loader
+    def is_token_revoked(_header: dict, payload: dict) -> bool:
+        """Runs for every authenticated request: has this token been logged out?
+
+        Logout stores ``auth:blocklist:<jti>`` in Redis (app/services/auth_service.py).
+        If Redis cannot be reached the request is refused with 503 instead of
+        accepting a token that may have been revoked (fail closed, docs/REDIS.md).
+        """
+        try:
+            return bool(redis_client.client.exists(redis_key("auth", "blocklist", payload["jti"])))
+        except RedisError as exc:
+            current_app.logger.error("Token blocklist check failed, Redis unavailable: %s", exc)
+            raise ApiError(
+                "Authentication is temporarily unavailable.",
+                code="DEPENDENCY_UNAVAILABLE",
+                status=503,
+            ) from exc
 
 
 def create_access_token_for(user: User, expires_delta: timedelta | None = None) -> str:
