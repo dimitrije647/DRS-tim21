@@ -151,8 +151,12 @@ return `401`; every path with an `{id}` can return `404`.
 | POST | `/api/auth/login` | 🔓 | – | – | `LoginRequest` | `LoginResponse` | 200, 400, 401, 429 |
 | POST | `/api/auth/logout` | 🔐 | any | – | – | – | 204 |
 
-Failed logins are counted per email in Redis; after too many attempts the account is
-temporarily locked and login returns `429` with `details.retry_after_seconds`.
+Failed logins are counted per email in Redis; the third failed attempt locks the email for
+15 minutes and login returns `429` with `details.retry_after_seconds` (also for the correct
+password, and also for emails that have no account). A wrong password and an unknown email
+return the same `401 INVALID_CREDENTIALS`. Passwords need 8–128 characters with at least one
+letter and one digit. Logout puts the token id on the Redis blocklist until the token expires;
+a revoked token gets `401 TOKEN_REVOKED`.
 
 ### User profiles — Luka
 

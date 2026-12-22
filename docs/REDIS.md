@@ -47,11 +47,14 @@ All TTL values are proposals; make them configuration values (`app/config.py` + 
 
 | Key | Type | TTL | Purpose / invalidation |
 | --- | --- | --- | --- |
-| `auth:failed_logins:<email>` | string counter (`INCR`) | 15 min window, set on first failure (`EXPIRE ... NX`) | Failed login attempts per normalised email. Deleted on successful login. |
-| `auth:lockout:<email>` | string (`1`) | lock duration, e.g. 5 min | Set when the counter reaches the limit (e.g. 5). While present, login returns `429` with `retry_after_seconds = TTL`. Expires by itself; admin unlock = `DEL`. |
+| `auth:failed_logins:<email hash>` | string counter (`INCR`) | 15 min window, set on first failure (`EXPIRE ... NX`) | Failed login attempts per normalised email. Deleted on successful login and when the lock is set. |
+| `auth:lockout:<email hash>` | string (`1`) | lock duration, 15 min | Set when the counter reaches the limit (3). While present, login returns `429` with `retry_after_seconds = TTL`, even for the correct password. Expires by itself; admin unlock = `DEL`. |
 | `auth:blocklist:<jti>` | string (`1`) | remaining token lifetime (`exp - now`) | Logout / revoked tokens. Checked by `token_in_blocklist_loader` (HTTP) and by `resolve_user_from_token()` (Socket.IO). Expires when the token would have expired anyway. |
 
-Use the **email**, not the user id, so unknown emails are rate-limited too.
+Use the **email**, not the user id, so unknown emails are rate-limited too. `<email hash>`
+is the SHA-256 hex digest of the normalised email (no personal data in Redis, and always a
+valid key part). The limit and lock time default to 3 and 900 s (`app/services/login_attempts.py`)
+and can be overridden with the config values `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCKOUT_SECONDS`.
 If Redis is down: fail **closed** for the blocklist check (return 503 rather than accept
 a possibly revoked token) and fail open for the failed-login counter (log a warning).
 
