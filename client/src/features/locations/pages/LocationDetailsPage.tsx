@@ -1,25 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-
-import { EmptyState } from '../../../components/EmptyState'
-import { ErrorState } from '../../../components/ErrorState'
-import { LoadingState } from '../../../components/LoadingState'
-import { ApiRequestError } from '../../../services/apiClient'
 import type { FishingLocation } from '../../../types/location'
-import { getLocation } from '../api'
+import { LocationLoader } from '../components/LocationLoader'
+import { LocationActions } from '../components/LocationActions'
+import { parseLocationId } from '../locationId'
+import { useLocationAccess } from '../hooks/useLocationAccess'
 import { LocationImage } from '../components/LocationImage'
 import '../locations.css'
-
-type DetailsState =
-  | { id: number; status: 'loading' }
-  | { id: number; status: 'success'; location: FishingLocation }
-  | { id: number; status: 'error'; error: unknown }
-
-function parseLocationId(value: string | undefined): number | null {
-  if (!value || !/^\d+$/.test(value)) return null
-  const id = Number(value)
-  return Number.isSafeInteger(id) && id >= 1 && id <= 2_147_483_647 ? id : null
-}
 
 function readableEnum(value: string | null | undefined): string {
   if (!value) return 'Not specified'
@@ -41,6 +28,7 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
 }
 
 function LocationDetails({ location }: { location: FishingLocation }) {
+  const access = useLocationAccess()
   const authorName = `${location.author.first_name} ${location.author.last_name}`.trim()
 
   return (
@@ -60,6 +48,10 @@ function LocationDetails({ location }: { location: FishingLocation }) {
           </div>
           <span className="location-card__difficulty">{readableEnum(location.difficulty)}</span>
         </header>
+
+        {access.userId === location.author.id && access.isCurrent && (
+          <LocationActions key={access.sessionId} location={location} isCurrent={access.isCurrent} />
+        )}
 
         {location.description && (
           <section className="location-details__section">
@@ -109,52 +101,15 @@ function LocationDetails({ location }: { location: FishingLocation }) {
 export function LocationDetailsPage() {
   const { locationId } = useParams()
   const id = parseLocationId(locationId)
-  const [retry, setRetry] = useState(0)
-  const [state, setState] = useState<DetailsState>({ id: 0, status: 'loading' })
-
-  useEffect(() => {
-    if (id === null) return
-
-    const controller = new AbortController()
-    getLocation(id, controller.signal)
-      .then((location) => {
-        if (!controller.signal.aborted) setState({ id, status: 'success', location })
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ id, status: 'error', error })
-      })
-
-    return () => controller.abort()
-  }, [id, retry])
-
-  function retryRequest() {
-    if (id === null) return
-    setState({ id, status: 'loading' })
-    setRetry((value) => value + 1)
-  }
-
-  const currentState = id !== null && state.id === id ? state : null
-  const notFound = currentState?.status === 'error'
-    && currentState.error instanceof ApiRequestError
-    && currentState.error.status === 404
-
   return (
     <main className="page locations-page location-details-page">
       <nav className="locations-nav" aria-label="Location navigation">
         <Link to="/locations">← Back to locations</Link>
       </nav>
 
-      {id === null ? (
-        <EmptyState title="Invalid location ID" description="The location ID must be a positive whole number." />
-      ) : currentState === null || currentState.status === 'loading' ? (
-        <LoadingState label="Loading location details…" />
-      ) : currentState.status === 'error' && notFound ? (
-        <EmptyState title="Location not found" description="This location may have been removed or the address may be incorrect." />
-      ) : currentState.status === 'error' ? (
-        <ErrorState error={currentState.error} title="Could not load location details" onRetry={retryRequest} />
-      ) : (
-        <LocationDetails key={currentState.location.id} location={currentState.location} />
-      )}
+      <LocationLoader id={id}>
+        {location => <LocationDetails key={location.id} location={location} />}
+      </LocationLoader>
     </main>
   )
 }

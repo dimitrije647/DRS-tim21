@@ -435,6 +435,9 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /api/locations/popular:
     get:
       tags: [Locations]
@@ -485,6 +488,9 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       tags: [Locations]
       operationId: deleteLocation
@@ -497,6 +503,9 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ---------------------------------------------------------------- Ratings (Milos)
   /api/locations/{location_id}/ratings:
@@ -1148,6 +1157,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/APIErrorResponse" }
+    InternalServerError:
+      description: Unexpected server error (INTERNAL_SERVER_ERROR)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/APIErrorResponse" }
     ServiceUnavailable:
       description: Dependency unavailable and no fallback data (DEPENDENCY_UNAVAILABLE)
       content:
@@ -1434,24 +1448,44 @@ components:
         updated_at: { type: string, format: date-time }
     FishingLocationInput:
       type: object
+      description: >-
+        Ownership comes from the authenticated author. Required fields cannot be blank
+        or null. Text must be UTF-8 encodable and contain no NUL characters.
+        The engine trims text and enum strings. Optional text fields default to null
+        on creation and blank text becomes null. Text limits apply after trimming,
+        except for tags.
       required: [name, latitude, longitude, water_type, fish_species_ids, recommended_season,
         recommended_time_of_day, recommended_duration_hours, difficulty, recommended_anglers]
       properties: &locationInputProperties
         name: { type: string, minLength: 1, maxLength: 120 }
         description: { type: [string, "null"] }
-        latitude: { type: number, minimum: -90, maximum: 90 }
-        longitude: { type: number, minimum: -180, maximum: 180 }
+        latitude: { type: number, minimum: -90, maximum: 90, multipleOf: 0.000001 }
+        longitude: { type: number, minimum: -180, maximum: 180, multipleOf: 0.000001 }
         water_type: { $ref: "#/components/schemas/WaterType" }
-        fish_species_ids: { type: array, items: { type: integer }, minItems: 1 }
+        fish_species_ids:
+          type: array
+          description: All IDs must exist. Duplicate IDs select the species once.
+          minItems: 1
+          items: { type: integer, minimum: 1, maximum: 2147483647 }
         recommended_season: { $ref: "#/components/schemas/Season" }
         recommended_time_of_day: { $ref: "#/components/schemas/TimeOfDay" }
-        recommended_duration_hours: { type: number, exclusiveMinimum: 0, maximum: 720 }
+        recommended_duration_hours: { type: number, minimum: 0.1, maximum: 720, multipleOf: 0.1 }
         difficulty: { $ref: "#/components/schemas/Difficulty" }
         recommended_anglers: { type: integer, minimum: 1, maximum: 50 }
         equipment_and_bait: { type: [string, "null"] }
         fishing_technique: { type: [string, "null"], maxLength: 200 }
-        image_url: { type: [string, "null"], maxLength: 500 }
-        tags: { type: array, items: { type: string, maxLength: 40 }, maxItems: 10 }
+        image_url:
+          type: [string, "null"]
+          maxLength: 500
+          description: Stored as trimmed text without URL validation or file upload.
+        tags:
+          type: array
+          description: >-
+            Defaults to an empty array on creation. Limits apply before trimming,
+            collapsing whitespace, lowercasing and removing blanks and duplicates
+            in first-seen order. Normalized tags must also fit the length limit.
+          maxItems: 10
+          items: { type: string, maxLength: 40 }
     FishingLocationUpdate:
       type: object
       description: Any subset of FishingLocationInput.

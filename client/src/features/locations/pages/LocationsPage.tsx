@@ -8,6 +8,7 @@ import type { PaginatedResponse } from '../../../types/api'
 import type { FishingLocation, FishSpecies, WaterType, Difficulty } from '../../../types/location'
 import { DIFFICULTIES, WATER_TYPES } from '../../../types/location'
 import { LocationImage } from '../components/LocationImage'
+import { useLocationAccess } from '../hooks/useLocationAccess'
 import { getFishSpecies, getLocations, type LocationFilters, type LocationSort } from '../api'
 import '../locations.css'
 
@@ -80,6 +81,7 @@ function LocationCard({ location }: { location: FishingLocation }) {
 }
 
 export function LocationsPage() {
+  const access = useLocationAccess()
   const [draft, setDraft] = useState<FilterValues>(emptyFilters)
   const [filters, setFilters] = useState<FilterValues>(emptyFilters)
   const [sort, setSort] = useState<LocationSort>('-created_at')
@@ -185,6 +187,9 @@ export function LocationsPage() {
         <p className="page__eyebrow">Explore the waters</p>
         <h1 className="page__title">Fishing locations</h1>
         <p className="page__subtitle">Find a place for your next fishing trip.</p>
+        {access.canCreate && (
+          <Link className="location-create-action" to="/locations/create">Create Location</Link>
+        )}
       </header>
 
       <form className="location-filters" onSubmit={submitFilters}>

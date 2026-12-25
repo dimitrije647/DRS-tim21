@@ -204,9 +204,48 @@ An admin cannot demote or delete their own account (`409`).
 | GET | `/api/locations` | 🔓 | – | – | `?q=&water_type=&difficulty=&fish_species_id=&author_id=&tag=&sort=&page=&per_page=` | Paginated `FishingLocation` | 200, 400 |
 | GET | `/api/locations/popular` | 🔓 | – | – | `?limit=` (default 10, max 50) | `FishingLocation[]` | 200 |
 | GET | `/api/locations/{location_id}` | 🔓 | – | – | – | `FishingLocation` | 200 |
-| POST | `/api/locations` | 🔐 | AUTHOR | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 401, 403 |
-| PATCH | `/api/locations/{location_id}` | 🔐 | any | owner only | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 401, 403, 404 |
-| DELETE | `/api/locations/{location_id}` | 🔐 | any | owner only | – | – | 204, 401, 403, 404 |
+| POST | `/api/locations` | 🔐 | AUTHOR | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 401, 403, 409, 500, 503 |
+| PATCH | `/api/locations/{location_id}` | 🔐 | any | owner only | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 401, 403, 404, 409, 500, 503 |
+| DELETE | `/api/locations/{location_id}` | 🔐 | any | owner only | – | – | 204, 401, 403, 404, 409, 500, 503 |
+
+Only the original owner can update or delete a location, including when the owner
+is an ADMIN. PATCH preserves omitted fields. Use null to clear optional text and
+`[]` to clear tags. Supplied species IDs replace the selection and must remain
+nonempty. DELETE returns 204 with no response body.
+
+Location writes can also return 409 (`CONFLICT`) for database integrity conflicts,
+500 (`INTERNAL_SERVER_ERROR`) for unexpected failures, or 503
+(`DEPENDENCY_UNAVAILABLE`) when the token revocation check is unavailable.
+
+#### Creating a fishing location
+
+Send a JSON object to `POST /api/locations`. The engine assigns ownership from the
+authenticated AUTHOR and returns the created location in `data` (201).
+
+| Required field | Accepted values |
+| --- | --- |
+| `name` | 1–120 characters after trimming |
+| `latitude`, `longitude` | Numbers in −90…90 and −180…180 respectively, up to 6 decimal places |
+| `water_type` | RIVER, LAKE, RESERVOIR, POND, CANAL, SEA |
+| `fish_species_ids` | Nonempty array of existing integer IDs (1–2147483647). Duplicates collapse to one species |
+| `recommended_season` | SPRING, SUMMER, AUTUMN, WINTER, ALL_YEAR |
+| `recommended_time_of_day` | DAWN, MORNING, AFTERNOON, EVENING, NIGHT, ANY_TIME |
+| `recommended_duration_hours` | Number from 0.1 to 720, up to 1 decimal place |
+| `difficulty` | EASY, MEDIUM, HARD |
+| `recommended_anglers` | Integer from 1 to 50 |
+
+Send numbers as JSON numbers. Required values cannot be null or blank. The engine
+trims text and enum strings. Text must be UTF-8 encodable and contain no NUL characters.
+
+Optional text fields accept null. Missing or blank text becomes null on creation.
+`description` and `equipment_and_bait` have no explicit character limit.
+`fishing_technique` allows 200 characters and `image_url` allows 500 after trimming.
+The engine stores image text without URL validation or file upload.
+
+Optional `tags` defaults to `[]` and cannot be null. Submit at most 10 strings of
+up to 40 characters each, counted before normalization. The engine collapses
+whitespace, trims and lowercases tags, drops blanks and duplicates in first-seen
+order, and also enforces the length limit after normalization.
 
 The public list and detail `GET` endpoints are implemented. The popular-locations endpoint remains planned.
 
