@@ -250,16 +250,38 @@ order, and also enforces the length limit after normalization.
 The public list and detail `GET` endpoints are implemented. The popular-locations endpoint remains planned.
 
 Sort fields currently supported by the list endpoint: `-created_at` (default, newest first),
-`created_at` (oldest first), `name` (ascending), and `-name` (descending). Sorting by
-`average_rating` is planned with the ratings feature and is not currently accepted.
+`created_at` (oldest first), `name` (ascending), and `-name` (descending).
+Rating-based sorting, filtering and popular-location ranking remain planned.
+
+Full location responses include `rating_count` and `average_rating`. The engine
+computes both from stored ratings, rounding the numeric mean to two decimal places.
+An unrated location has `rating_count: 0` and `average_rating: null` and remains
+visible in the list.
 
 ### Ratings — Milos
 
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/locations/{location_id}/ratings` | 🔓 | – | – | `?page=&per_page=` | Paginated `Rating` | 200 |
-| PUT | `/api/locations/{location_id}/ratings/me` | 🔐 | any | not the location's author | `RatingInput` | `Rating` | 200, 400, 403 |
-| DELETE | `/api/locations/{location_id}/ratings/me` | 🔐 | any | self | – | – | 204 |
+| GET | `/api/locations/{location_id}/ratings` | 🔓 | – | – | `?page=&per_page=` | Paginated `Rating` | 200, 400, 404, 500 |
+| PUT | `/api/locations/{location_id}/ratings/me` | 🔐 | any | not the location's author | `RatingInput` | `Rating` | 200, 400, 401, 403, 404, 409, 500, 503 |
+| DELETE | `/api/locations/{location_id}/ratings/me` | 🔐 | any | self | – | – | 204, 401, 404, 409, 500, 503 |
+
+All three rating operations are implemented. A missing location returns 404.
+GET orders by `created_at` descending, then `id` descending. An unrated location
+returns an empty `data` array with zero total and pages. Invalid pagination returns 400.
+
+PUT accepts a JSON object such as `{"score": 4}`. Only a JSON integer from 1 through
+5 is valid. Missing scores, strings, booleans, null and floating-point values
+(including `4.0`) return 400. Only `score` is writable. The route supplies the
+location and the authenticated session supplies the user. Even an ADMIN receives
+403 when rating their own location. Both insert and update return 200 with a
+single `Rating` in `data`. Updates preserve the ID and creation time, and repeating
+the same score preserves the modification time too.
+
+DELETE removes only the caller's rating, including for administrators. It returns
+204 without a body or 404 if the caller has no rating. Both writes require a valid
+Bearer token (401). Integrity conflicts, unexpected errors and unavailable
+authentication dependencies follow the location write errors above.
 
 ### Comments — Milos
 
@@ -358,9 +380,11 @@ Full schemas: [`openapi.yaml`](openapi.yaml) → `components/schemas`. Summary:
 | `LoginRequest` / `LoginResponse` | `email`, `password` / `access_token`, `token_type` (`Bearer`), `expires_in`, `user` |
 | `AuthorVerificationRequest` | `id`, `user`, `status`, `motivation`, `admin_comment`, `reviewed_by_id`, `reviewed_at`, `created_at`, `updated_at` |
 | `FishSpecies` | `id`, `name`, `scientific_name` |
-| `FishingLocation` | `id`, `author`, `name`, `description`, `latitude`, `longitude`, `water_type`, `fish_species`, `recommended_season`, `recommended_time_of_day`, `recommended_duration_hours`, `difficulty`, `recommended_anglers`, `equipment_and_bait`, `fishing_technique`, `image_url`, `tags`, `average_rating`?, `rating_count`?, `created_at`, `updated_at` |
+| `FishingLocation` | `id`, `author`, `name`, `description`, `latitude`, `longitude`, `water_type`, `fish_species`, `recommended_season`, `recommended_time_of_day`, `recommended_duration_hours`, `difficulty`, `recommended_anglers`, `equipment_and_bait`, `fishing_technique`, `image_url`, `tags`, `average_rating`, `rating_count`, `created_at`, `updated_at` |
 | `FishingLocationInput` | as `FishingLocation` without `id`/`author`/timestamps/ratings; species as `fish_species_ids` |
-| `Rating` / `Comment` / `Favorite` | see openapi |
+| `RatingInput` | `score` (integer 1–5) |
+| `Rating` | `id`, `location_id`, `user_id`, `user` (PublicUser), `score`, `created_at`, `updated_at` |
+| `Comment` / `Favorite` | see openapi |
 | `CatchRecord` | `id`, `user_id`, `location` (`LocationSummary` or null), `fish_species`, `weight_kg`, `length_cm`, `caught_at`, `notes`, `image_url`, `created_at`, `updated_at` |
 | `WeatherForecast` | `location_id`, `source`, `fetched_at`, `is_stale`, `current`, `hourly` |
 | `FishingSuitability` | `location_id`, `score` (0–100), `level`, `factors`, `calculated_at`, `forecast_fetched_at`, `is_stale` |

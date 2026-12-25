@@ -3,7 +3,7 @@
 PostgreSQL 18, accessed only through SQLAlchemy models in `engine/app/models/` and
 changed only through Alembic migrations in `engine/migrations/versions/`.
 
-**Status legend:** ✅ implemented (migration `195af9e5203d`) · 📝 planned (designed here,
+**Status legend:** ✅ implemented · 📝 planned (designed here,
 implemented by the owner with their own migration).
 
 | Table | Status | Owner | Purpose |
@@ -13,9 +13,9 @@ implemented by the owner with their own migration).
 | `fishing_locations` | ✅ | Milos | Fishing locations published by authors |
 | `location_fish_species` | ✅ | Milos | Target species of a location (many-to-many) |
 | `author_verification_requests` | 📝 | Luka | Angler → author upgrade requests |
-| `location_ratings` | 📝 | Milos | One 1–5 rating per user and location |
-| `location_comments` | 📝 | Milos | Comments on locations |
-| `favorite_locations` | 📝 | Milos | User's favorite locations |
+| `location_ratings` | ✅ | Milos | One 1–5 rating per user and location |
+| `location_comments` | ✅ | Milos | Titled comments with an optional catch image reference |
+| `favorite_locations` | ✅ | Milos | User's favorite locations |
 | `location_followers` | 📝 | Dusan | Users following a location for catch notifications |
 | `catch_records` | 📝 | Dusan | Catch diary entries |
 
@@ -110,7 +110,9 @@ erDiagram
         int id PK
         int location_id FK
         int user_id FK
+        text title
         text content
+        varchar image_url "nullable"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -223,6 +225,59 @@ delete it, with no administrator exception.
 | `location_id` | integer | PK, FK → `fishing_locations.id` **ON DELETE CASCADE** |
 | `fish_species_id` | integer | PK, FK → `fish_species.id` **ON DELETE RESTRICT**; index |
 
+## Location interactions ✅
+
+Migration `45590543c0ac` adds the tables mapped by `Rating`, `Comment` and
+`Favorite` in `app/models/interactions.py`. The rating endpoints are implemented.
+Comment and favorite endpoints remain planned.
+Both `User` and `FishingLocation` expose lazy `ratings`, `comments` and `favorites`
+collections. Each interaction references its `user` and `location`.
+
+### `location_ratings` (Milos) ✅
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | integer | no | PK |
+| `location_id` | integer | no | FK → `fishing_locations.id` ON DELETE CASCADE |
+| `user_id` | integer | no | FK → `users.id` ON DELETE CASCADE; index |
+| `score` | smallint | no | CHECK `BETWEEN 1 AND 5` |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+Constraints: **unique** `(location_id, user_id)` (one rating per user; PUT updates it).
+The API prevents rating one’s own location regardless of role. PUT uses PostgreSQL
+`ON CONFLICT` on this pair. Counts and averages are computed from ratings at read
+time, with no additional columns on `fishing_locations`.
+
+### `location_comments` (Milos) ✅
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | integer | no | PK |
+| `location_id` | integer | no | FK → `fishing_locations.id` ON DELETE CASCADE |
+| `user_id` | integer | no | FK → `users.id` ON DELETE CASCADE |
+| `title` | text | no | CHECK contains a non-whitespace character |
+| `content` | text | no | Same CHECK. The planned API limits content to 2000 characters |
+| `image_url` | varchar(500) | yes | Catch image reference only |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+Indexes on `(location_id, created_at)` for pagination and `user_id` for user deletion.
+Multiple comments per pair are allowed. Planned permissions allow only the
+comment author to edit, and the author or an ADMIN to delete a comment.
+The planned API and frontend comment
+types currently describe only `content` for the message. They will need to include
+`title` and `image_url` when the comment feature is implemented.
+
+### `favorite_locations` (Milos) ✅
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `user_id` | integer | PK, FK → `users.id` ON DELETE CASCADE |
+| `location_id` | integer | PK, FK → `fishing_locations.id` ON DELETE CASCADE; index |
+| `created_at` | timestamptz | |
+
+The composite primary key prevents duplicate favorites and supports listing by
+user. The separate location index supports counting favorites per location.
+
 ## Planned tables 📝
 
 The owner creates the model and its migration (see the migration rule in
@@ -244,40 +299,6 @@ agreed contract; changes are discussed with whoever consumes the table.
 
 Constraints: **partial unique index** `(user_id) WHERE status = 'PENDING'`, so there is
 at most one open request per user. Approving sets `users.role = 'AUTHOR'` in the same transaction.
-
-### `location_ratings` (Milos)
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | integer | no | PK |
-| `location_id` | integer | no | FK → `fishing_locations.id` ON DELETE CASCADE |
-| `user_id` | integer | no | FK → `users.id` ON DELETE CASCADE; index |
-| `score` | smallint | no | CHECK `BETWEEN 1 AND 5` |
-| `created_at`, `updated_at` | timestamptz | no | |
-
-Constraints: **unique** `(location_id, user_id)` (one rating per user; PUT updates it).
-Authors cannot rate their own locations (API rule).
-
-### `location_comments` (Milos)
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | integer | no | PK |
-| `location_id` | integer | no | FK → `fishing_locations.id` ON DELETE CASCADE |
-| `user_id` | integer | no | FK → `users.id` ON DELETE CASCADE |
-| `content` | text | no | CHECK not blank; max length validated in the API (e.g. 2000) |
-| `created_at`, `updated_at` | timestamptz | no | |
-
-Index `(location_id, created_at)` for paginated listing. Only the comment author
-edits; the comment author or an ADMIN deletes.
-
-### `favorite_locations` (Milos)
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `user_id` | integer | PK, FK → `users.id` ON DELETE CASCADE |
-| `location_id` | integer | PK, FK → `fishing_locations.id` ON DELETE CASCADE; index |
-| `created_at` | timestamptz | |
 
 ### `location_followers` (Dusan)
 

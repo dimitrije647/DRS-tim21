@@ -16,8 +16,11 @@ def serialize_fish_species(species: FishSpecies) -> dict[str, Any]:
     }
 
 
-def serialize_location(location: FishingLocation) -> dict[str, Any]:
-    """Rating aggregates (average_rating, rating_count) are added by the ratings feature."""
+def serialize_location(
+    location: FishingLocation, summary: tuple[float, int] | None = None
+) -> dict[str, Any]:
+    """A missing aggregate row means the location has no ratings."""
+    average, count = summary or (None, 0)
     return {
         "id": location.id,
         "author": serialize_public_user(location.author),
@@ -36,6 +39,8 @@ def serialize_location(location: FishingLocation) -> dict[str, Any]:
         "fishing_technique": location.fishing_technique,
         "image_url": location.image_url,
         "tags": list(location.tags),
+        "average_rating": average,
+        "rating_count": count,
         "created_at": to_iso(location.created_at),
         "updated_at": to_iso(location.updated_at),
     }

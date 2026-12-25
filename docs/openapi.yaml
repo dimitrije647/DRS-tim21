@@ -398,6 +398,7 @@ paths:
     get:
       tags: [Locations]
       operationId: listLocations
+      description: Includes unrated locations. Rating-based filtering, sorting and popularity ranking remain planned.
       x-status: implemented
       x-owner: Milos
       parameters:
@@ -514,7 +515,10 @@ paths:
     get:
       tags: [Ratings]
       operationId: listRatings
-      x-status: planned
+      x-status: implemented
+      description: >-
+        Public, ordered by created_at descending then id descending. Existing
+        locations without ratings return an empty page with total and pages zero.
       x-owner: Milos
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -532,7 +536,9 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Rating" }
                   meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/locations/{location_id}/ratings/me:
     parameters:
       - $ref: "#/components/parameters/LocationId"
@@ -540,7 +546,11 @@ paths:
       tags: [Ratings]
       operationId: rateLocation
       summary: Create or update the current user's rating
-      x-status: planned
+      x-status: implemented
+      description: >-
+        All authenticated roles except the location owner, including when that
+        owner is an administrator. Both creation and update return 200. Updates
+        retain id and created_at. Identical scores also retain updated_at.
       x-owner: Milos
       x-ownership: anyone except the location's author
       security: [{ bearerAuth: [] }]
@@ -563,10 +573,14 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       tags: [Ratings]
       operationId: deleteMyRating
-      x-status: planned
+      x-status: implemented
+      description: Deletes only the caller's rating. A missing location or missing personal rating returns 404.
       x-owner: Milos
       x-ownership: self
       security: [{ bearerAuth: [] }]
@@ -574,6 +588,9 @@ paths:
         "204": { $ref: "#/components/responses/NoContent" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ---------------------------------------------------------------- Comments (Milos)
   /api/locations/{location_id}/comments:
@@ -1421,7 +1438,8 @@ components:
       type: object
       required: [id, author, name, description, latitude, longitude, water_type, fish_species,
         recommended_season, recommended_time_of_day, recommended_duration_hours, difficulty,
-        recommended_anglers, equipment_and_bait, fishing_technique, image_url, tags, created_at, updated_at]
+        recommended_anglers, equipment_and_bait, fishing_technique, image_url, tags,
+        average_rating, rating_count, created_at, updated_at]
       properties:
         id: { type: integer }
         author: { $ref: "#/components/schemas/PublicUser" }
@@ -1442,8 +1460,12 @@ components:
         fishing_technique: { type: [string, "null"] }
         image_url: { type: [string, "null"] }
         tags: { type: array, items: { type: string } }
-        average_rating: { type: [number, "null"], description: Added by the ratings feature }
-        rating_count: { type: integer, description: Added by the ratings feature }
+        average_rating:
+          type: [number, "null"]
+          minimum: 1
+          maximum: 5
+          description: Mean score rounded to two decimal places, or null for an unrated location.
+        rating_count: { type: integer, minimum: 0, description: Number of ratings. Zero when unrated. }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     FishingLocationInput:
@@ -1492,19 +1514,25 @@ components:
       properties: *locationInputProperties
     Rating:
       type: object
-      required: [id, location_id, user_id, score, created_at, updated_at]
+      required: [id, location_id, user_id, user, score, created_at, updated_at]
       properties:
         id: { type: integer }
         location_id: { type: integer }
         user_id: { type: integer }
+        user: { $ref: "#/components/schemas/PublicUser" }
         score: { type: integer, minimum: 1, maximum: 5 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     RatingInput:
       type: object
+      description: Only score is used. IDs and timestamps supplied by the caller are ignored.
       required: [score]
       properties:
-        score: { type: integer, minimum: 1, maximum: 5 }
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Use an integer JSON token. Floats such as 4.0, booleans and strings are rejected.
     Comment:
       type: object
       required: [id, location_id, author, content, created_at, updated_at]
