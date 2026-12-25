@@ -542,6 +542,31 @@ paths:
   /api/locations/{location_id}/ratings/me:
     parameters:
       - $ref: "#/components/parameters/LocationId"
+    get:
+      tags: [Ratings]
+      operationId: getMyRating
+      summary: Retrieve the current user's rating
+      x-status: implemented
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The caller's rating or null if the location exists and the caller has no rating
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: "#/components/schemas/Rating"
+                      - type: "null"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     put:
       tags: [Ratings]
       operationId: rateLocation

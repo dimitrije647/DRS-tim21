@@ -8,6 +8,7 @@ import type { PaginatedResponse } from '../../../types/api'
 import type { FishingLocation, FishSpecies, WaterType, Difficulty } from '../../../types/location'
 import { DIFFICULTIES, WATER_TYPES } from '../../../types/location'
 import { LocationImage } from '../components/LocationImage'
+import { RatingSummary } from '../../interactions/RatingSummary'
 import { useLocationAccess } from '../hooks/useLocationAccess'
 import { getFishSpecies, getLocations, type LocationFilters, type LocationSort } from '../api'
 import '../locations.css'
@@ -56,6 +57,7 @@ function LocationCard({ location }: { location: FishingLocation }) {
         <p className="location-card__meta">
           {location.water_type} · by {authorName || 'Unknown author'}
         </p>
+        <RatingSummary location={location} />
         {location.description && <p className="location-card__description">{location.description}</p>}
         <dl className="location-card__details">
           <div>

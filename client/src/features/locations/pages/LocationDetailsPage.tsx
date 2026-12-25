@@ -6,6 +6,7 @@ import { LocationActions } from '../components/LocationActions'
 import { parseLocationId } from '../locationId'
 import { useLocationAccess } from '../hooks/useLocationAccess'
 import { LocationImage } from '../components/LocationImage'
+import { RatingSection } from '../../interactions/RatingSection'
 import '../locations.css'
 
 function readableEnum(value: string | null | undefined): string {
@@ -88,6 +89,8 @@ function LocationDetails({ location }: { location: FishingLocation }) {
             </ul>
           </section>
         )}
+
+        <RatingSection location={location} access={access} />
 
         <footer className="location-details__dates">
           <span>Created {formatDate(location.created_at)}</span>

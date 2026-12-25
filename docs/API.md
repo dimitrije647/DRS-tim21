@@ -263,12 +263,18 @@ visible in the list.
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/locations/{location_id}/ratings` | 🔓 | – | – | `?page=&per_page=` | Paginated `Rating` | 200, 400, 404, 500 |
+| GET | `/api/locations/{location_id}/ratings/me` | 🔐 | any | self | – | `Rating` or null | 200, 401, 404, 500, 503 |
 | PUT | `/api/locations/{location_id}/ratings/me` | 🔐 | any | not the location's author | `RatingInput` | `Rating` | 200, 400, 401, 403, 404, 409, 500, 503 |
 | DELETE | `/api/locations/{location_id}/ratings/me` | 🔐 | any | self | – | – | 204, 401, 404, 409, 500, 503 |
 
-All three rating operations are implemented. A missing location returns 404.
-GET orders by `created_at` descending, then `id` descending. An unrated location
+All four rating operations are implemented. A missing location returns 404.
+Public GET orders by `created_at` descending, then `id` descending. An unrated location
 returns an empty `data` array with zero total and pages. Invalid pagination returns 400.
+
+GET `/ratings/me` uses the Bearer token to identify the caller. It returns 200
+with the caller's rating in `data` or `{"data": null}` if they have no rating.
+Missing or invalid authentication returns 401, an unavailable authentication
+dependency returns 503 and unexpected errors return 500.
 
 PUT accepts a JSON object such as `{"score": 4}`. Only a JSON integer from 1 through
 5 is valid. Missing scores, strings, booleans, null and floating-point values

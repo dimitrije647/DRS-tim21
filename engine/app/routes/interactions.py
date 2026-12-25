@@ -17,6 +17,13 @@ def list_ratings(location_id: int):
     return success_response([serialize_rating(rating) for rating in ratings], meta=meta)
 
 
+@bp.get("/<int:location_id>/ratings/me")
+@login_required
+def get_my_rating(location_id: int):
+    rating = rating_service.get_my_rating(location_id, get_current_user().id)
+    return success_response(serialize_rating(rating) if rating is not None else None)
+
+
 @bp.put("/<int:location_id>/ratings/me")
 @login_required
 def rate_location(location_id: int):

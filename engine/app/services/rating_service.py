@@ -26,6 +26,21 @@ def list_ratings(location_id: int) -> tuple[list[Rating], dict[str, int]]:
     )
 
 
+def get_my_rating(location_id: int, user_id: int) -> Rating | None:
+    # Keep the location row even when the caller has no rating.
+    statement = (
+        select(FishingLocation.id, Rating)
+        .select_from(FishingLocation)
+        .outerjoin(Rating, (Rating.location_id == FishingLocation.id) & (Rating.user_id == user_id))
+        .where(FishingLocation.id == location_id)
+        .options(joinedload(Rating.user))
+    )
+    row = db.session.execute(statement).one_or_none()
+    if row is None:
+        raise NotFoundError()
+    return row[1]
+
+
 def save_rating(location_id: int, user_id: int, data: dict[str, Any]) -> dict[str, Any]:
     location = get_or_404(FishingLocation, location_id)
     if location.author_id == user_id:

@@ -38,9 +38,8 @@ export interface FishingLocation {
   fishing_technique: string | null
   image_url: string | null
   tags: string[]
-  /** Added by the ratings feature; absent until it is implemented. */
-  average_rating?: number | null
-  rating_count?: number
+  average_rating: number | null
+  rating_count: number
   created_at: string
   updated_at: string
 }
@@ -77,6 +76,7 @@ export interface Rating {
   id: number
   location_id: number
   user_id: number
+  user: PublicUser
   score: number
   created_at: string
   updated_at: string

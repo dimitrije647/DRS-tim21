@@ -86,7 +86,45 @@ def test_missing_location(client, headers, method):
     assert response.get_json()["error"]["code"] == "NOT_FOUND"
 
 
-@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_my_rating_missing_location(client, headers):
+    response = client.get("/api/locations/999999/ratings/me", headers=headers)
+    assert response.status_code == 404
+    assert response.get_json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_my_rating_lifecycle(client, url, headers):
+    def read():
+        response = client.get(f"{url}/me", headers=headers)
+        assert response.status_code == 200
+        return response.get_json()
+
+    assert read() == {"data": None}
+    assert db.session.scalar(select(Rating)) is None
+    for score in (2, 5):
+        saved = put_score(client, url, headers, score)
+        assert read() == {"data": saved}
+    assert client.delete(f"{url}/me", headers=headers).status_code == 204
+    assert read() == {"data": None}
+
+
+def test_my_rating_is_scoped_and_read_only(client, url, headers, admin_user, author_user,
+                                          auth_headers, make_location):
+    other = make_location(author_user)
+    put_score(client, f"/api/locations/{other.id}/ratings", headers, 1)
+    admin = auth_headers(admin_user)
+    theirs = put_score(client, url, admin, 4)
+    path = f"{url}/me?user_id={admin_user.id}"
+    assert client.get(path, headers=headers).get_json() == {"data": None}
+    mine = put_score(client, url, headers, 3)
+    snapshot = select(Rating.__table__).order_by(Rating.id)
+    before = db.session.execute(snapshot).all()
+    assert client.get(path, headers=headers).get_json() == {"data": mine}
+    assert client.get(path, headers=admin).get_json() == {"data": theirs}
+    assert client.get(path, headers=auth_headers(author_user)).get_json() == {"data": None}
+    assert db.session.execute(snapshot).all() == before
+
+
+@pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
 @pytest.mark.parametrize("credentials", [{}, {"Authorization": "Bearer invalid"}])
 def test_authentication_required(client, url, method, credentials):
     response = client.open(f"{url}/me", method=method, headers=credentials, json={"score": 3})
