@@ -1,7 +1,7 @@
 import { apiClient } from '../../services/apiClient'
-import { tokenStore } from '../../services/authToken'
 import type { APIResponse, PaginatedResponse } from '../../types/api'
 import type { Comment, CommentInput, CommentPatch, Rating } from '../../types/location'
+import { mutationConfig } from '../locations/locationSession'
 
 export async function getRatings(id: number, page: number, signal: AbortSignal) {
   const response = await apiClient.get<PaginatedResponse<Rating>>(
@@ -18,12 +18,12 @@ export async function getMyRating(id: number, signal: AbortSignal) {
 }
 
 export async function saveRating(id: number, score: number) {
-  const response = await apiClient.put<APIResponse<Rating>>(`/locations/${id}/ratings/me`, { score })
+  const response = await apiClient.put<APIResponse<Rating>>(`/locations/${id}/ratings/me`, { score }, mutationConfig())
   return response.data.data
 }
 
 export async function removeRating(id: number) {
-  await apiClient.delete<void>(`/locations/${id}/ratings/me`)
+  await apiClient.delete<void>(`/locations/${id}/ratings/me`, mutationConfig())
 }
 
 export async function getComments(id: number, page: number, signal: AbortSignal) {
@@ -33,24 +33,18 @@ export async function getComments(id: number, page: number, signal: AbortSignal)
   return response.data
 }
 
-// Capture the submitting session before Axios runs its asynchronous interceptor.
-function commentWriteConfig() {
-  const token = tokenStore.getToken()
-  return { headers: { Authorization: token ? `Bearer ${token}` : null } }
-}
-
 export async function createComment(locationId: number, input: CommentInput) {
   const response = await apiClient.post<APIResponse<Comment>>(
-    `/locations/${locationId}/comments`, input, commentWriteConfig(),
+    `/locations/${locationId}/comments`, input, mutationConfig(),
   )
   return response.data.data
 }
 
 export async function updateComment(id: number, changes: CommentPatch) {
-  const response = await apiClient.patch<APIResponse<Comment>>(`/comments/${id}`, changes, commentWriteConfig())
+  const response = await apiClient.patch<APIResponse<Comment>>(`/comments/${id}`, changes, mutationConfig())
   return response.data.data
 }
 
 export async function deleteComment(id: number) {
-  await apiClient.delete<void>(`/comments/${id}`, commentWriteConfig())
+  await apiClient.delete<void>(`/comments/${id}`, mutationConfig())
 }

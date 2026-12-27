@@ -1,19 +1,20 @@
 import { apiClient } from '../../services/apiClient'
 import type { APIResponse, PaginatedResponse, PaginationParams } from '../../types/api'
 import type { FishingLocation, FishingLocationInput, FishSpecies } from '../../types/location'
+import { mutationConfig } from './locationSession'
 
 export async function createLocation(input: FishingLocationInput) {
-  const response = await apiClient.post<APIResponse<FishingLocation>>('/locations', input)
+  const response = await apiClient.post<APIResponse<FishingLocation>>('/locations', input, mutationConfig())
   return response.data.data
 }
 
 export async function updateLocation(id: number, changes: Partial<FishingLocationInput>) {
-  const response = await apiClient.patch<APIResponse<FishingLocation>>(`/locations/${id}`, changes)
+  const response = await apiClient.patch<APIResponse<FishingLocation>>(`/locations/${id}`, changes, mutationConfig())
   return response.data.data
 }
 
 export async function deleteLocation(id: number) {
-  await apiClient.delete<void>(`/locations/${id}`)
+  await apiClient.delete<void>(`/locations/${id}`, mutationConfig())
 }
 
 export type LocationSort = '-created_at' | 'created_at' | 'name' | '-name'

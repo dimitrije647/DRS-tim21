@@ -4,6 +4,13 @@
 
 Scope: location list, map, details, create/edit/delete, popular locations, public author profiles.
 
+Location, rating and comment writes share `mutationConfig()` in `locationSession.ts`.
+It uses the same temporary session checks as `useLocationAccess` and captures the
+Bearer token synchronously before Axios runs its interceptor. A later account
+switch, token refresh or logout cannot change the identity of a submitted write.
+The engine verifies the token and permissions. Location editors and deletion
+dialogs ignore late results when the exact submitting token is no longer active.
+
 Put everything for this feature here: components, pages, hooks, API calls
 (`api.ts` using `services/apiClient`) and feature-only types.
 

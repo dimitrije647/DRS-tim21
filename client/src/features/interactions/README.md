@@ -16,8 +16,10 @@ GET `/api/locations/{location_id}/ratings/me` requires a Bearer token and return
 with the caller's rating or `data: null`. Errors include 401 for invalid or missing
 authentication, 404 for a missing location, 500 for server errors and 503 for an
 unavailable authentication dependency. Retrying this read preserves unsaved selections.
-Writes are never automatically retried. After a change the panel
-reloads the current page and the location summary independently.
+Rating and comment writes use the same synchronous token capture as location
+writes. A rating rejection affects only the submitting session's panel and
+does not clear credentials. Successful rating changes refresh the public list
+and summary even after a session change. Writes are never automatically retried.
 
 ## Comments
 
