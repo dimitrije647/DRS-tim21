@@ -2,7 +2,10 @@
 
 **Owner:** Milos
 
-Ratings are implemented on location cards and details. Comments and favorites remain planned.
+Ratings are implemented on location cards and details. Location details also support
+comments. Favorites remain planned.
+
+## Ratings
 
 Cards use the aggregate fields from the location response. The details panel loads five public
 ratings per page. It uses the existing location access hook until shared frontend auth is ready.
@@ -15,6 +18,40 @@ authentication, 404 for a missing location, 500 for server errors and 503 for an
 unavailable authentication dependency. Retrying this read preserves unsaved selections.
 Writes are never automatically retried. After a change the panel
 reloads the current page and the location summary independently.
+
+## Comments
+
+`CommentSection` loads public comments with `GET /locations/{id}/comments` through
+the shared Axios client. It requests five at a time in server order (newest first),
+uses the returned total and page count, and corrects pages that disappear after a
+deletion. Navigation aborts superseded reads. Retry repeats only the public read.
+
+The temporary `useLocationAccess` hook provides session and ownership hints.
+Any signed-in role may post multiple times, including on its own location.
+Only a matching `user_id` reveals Edit and Delete, even for administrators. The
+server enforces permissions. Each write captures its submitting token before Axios
+runs its asynchronous interceptor. A 401 clears that token from the shared store
+only if it is still active, even if the request completes after navigation. A
+replacement token for the same or another user stays valid. Public browsing
+continues across locations, and signing in again restores comment controls.
+Session changes intentionally discard the previous dialog, draft and feedback
+to protect the previous user's data. Other failures preserve the draft. Editing
+a field clears only its own error. General feedback stays until resubmission or
+dismissal.
+
+The dialog posts to `/locations/{id}/comments`, sends only changed fields to
+`PATCH /comments/{id}`, and confirms permanent removal before `DELETE /comments/{id}`.
+Title and content must contain text after trimming. There is no title length cap.
+Content allows 2,000 Unicode code points. New image references must be HTTP(S)
+URLs up to 500 characters. Blank clears the reference with `null`. Actual image
+upload remains planned. Images that fail to load have text fallbacks.
+
+Writes are never retried automatically. A successful write invalidates public data
+for that location even after logout or account replacement. A current-session POST
+returns to page one. PATCH and DELETE refresh the current page. A failed refresh
+has its own retry and does not reverse a confirmed success. On uncertain network
+outcomes, check the list before resubmitting. The backend alone handles post-commit
+email notifications. A successful POST confirms creation only.
 
 Put everything for this feature here: components, pages, hooks, API calls
 (`api.ts` using `services/apiClient`) and feature-only types.

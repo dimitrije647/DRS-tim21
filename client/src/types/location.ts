@@ -85,11 +85,22 @@ export interface Rating {
 export interface Comment {
   id: number
   location_id: number
-  author: PublicUser
+  user_id: number
+  user: PublicUser
+  title: string
   content: string
+  image_url: string | null
   created_at: string
   updated_at: string
 }
+
+export interface CommentInput {
+  title: string
+  content: string
+  image_url?: string | null
+}
+
+export type CommentPatch = Partial<CommentInput>
 
 export interface Favorite {
   location: FishingLocation
