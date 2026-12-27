@@ -91,6 +91,12 @@ services:
     command: celery -A run:celery_app worker --loglevel=INFO --concurrency=2
     environment:
       <<: *engine-environment
+      MAIL_BACKEND: ${MAIL_BACKEND:-console}
+      MAIL_SERVER: ${MAIL_SERVER:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_DEFAULT_SENDER: ${MAIL_DEFAULT_SENDER:-notifications@example.invalid}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     volumes:
       - ./engine:/app
     depends_on:

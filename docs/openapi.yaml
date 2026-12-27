@@ -624,14 +624,14 @@ paths:
     get:
       tags: [Comments]
       operationId: listComments
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
         "200":
-          description: Paginated comments, newest first
+          description: Public comments ordered by created_at DESC, id DESC. Empty pages return an empty array.
           content:
             application/json:
               schema:
@@ -642,11 +642,18 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Comment" }
                   meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
     post:
       tags: [Comments]
       operationId: createComment
-      x-status: planned
+      description: |
+        All authenticated roles may post multiple comments, including on their own locations.
+        After commit the server attempts to notify the location author by email, including
+        for self-comments. The notification uses the original comment. HTTP 201 confirms
+        creation even if publication or mail delivery fails.
+      x-status: implemented
       x-owner: Milos
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -659,13 +666,17 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   /api/comments/{comment_id}:
     parameters:
       - $ref: "#/components/parameters/CommentId"
     patch:
       tags: [Comments]
       operationId: updateComment
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
       x-ownership: comment author
       security: [{ bearerAuth: [] }]
@@ -673,25 +684,32 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/CommentInput" }
+            schema: { $ref: "#/components/schemas/CommentPatch" }
       responses:
         "200": { $ref: "#/components/responses/CommentResponse" }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
     delete:
       tags: [Comments]
       operationId: deleteComment
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
-      x-ownership: comment author or ADMIN
+      x-ownership: comment author
       security: [{ bearerAuth: [] }]
       responses:
         "204": { $ref: "#/components/responses/NoContent" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ---------------------------------------------------------------- Favorites (Milos)
   /api/users/me/favorites:
@@ -1560,19 +1578,35 @@ components:
           description: Use an integer JSON token. Floats such as 4.0, booleans and strings are rejected.
     Comment:
       type: object
-      required: [id, location_id, author, content, created_at, updated_at]
+      required: [id, location_id, user_id, user, title, content, image_url, created_at, updated_at]
       properties:
         id: { type: integer }
         location_id: { type: integer }
-        author: { $ref: "#/components/schemas/PublicUser" }
-        content: { type: string }
+        user_id: { type: integer }
+        user: { $ref: "#/components/schemas/PublicUser" }
+        title: { type: string }
+        content: { type: string, maxLength: 2000 }
+        image_url: { type: [string, "null"], maxLength: 500 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     CommentInput:
+      allOf:
+        - $ref: "#/components/schemas/CommentPatch"
+        - type: object
+          required: [title, content]
+    CommentPatch:
       type: object
-      required: [content]
+      description: |
+        Omitted fields are preserved on PATCH. Unknown and protected fields are ignored.
+        Strings are trimmed before length checks. Invalid Unicode and NUL are rejected.
+        Title and content must contain non-whitespace text. Title has no length cap.
       properties:
-        content: { type: string, minLength: 1, maxLength: 2000 }
+        title: { type: string, minLength: 1, pattern: '\S' }
+        content: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' }
+        image_url:
+          type: [string, "null"]
+          maxLength: 500
+          description: Image reference only. Null or blank clears it. Uploads are planned.
     Favorite:
       type: object
       required: [location, created_at]

@@ -77,6 +77,13 @@ class BaseConfig:
     }
     CELERY_HEALTH_TIMEOUT_SECONDS = float(os.environ.get("CELERY_HEALTH_TIMEOUT_SECONDS", "5"))
 
+    MAIL_BACKEND = os.environ.get("MAIL_BACKEND", "console")
+    MAIL_SERVER = os.environ.get("MAIL_SERVER", "")
+    MAIL_PORT = int(os.environ.get("MAIL_PORT", "587"))
+    MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "notifications@example.invalid")
+    MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
+    MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+
 
 class DevelopmentConfig(BaseConfig):
     ENV_NAME = "development"
@@ -95,6 +102,7 @@ class TestingConfig(BaseConfig):
 
     ENV_NAME = "testing"
     TESTING = True
+    MAIL_BACKEND = "console"
     DEV_TOOLS_ENABLED = True
     SQLALCHEMY_DATABASE_URI = os.environ.get("TEST_DATABASE_URL", "sqlite://")
     SQLALCHEMY_ENGINE_OPTIONS = engine_options_for(SQLALCHEMY_DATABASE_URI)

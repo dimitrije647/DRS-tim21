@@ -293,10 +293,39 @@ authentication dependencies follow the location write errors above.
 
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/locations/{location_id}/comments` | 🔓 | – | – | `?page=&per_page=` (newest first) | Paginated `Comment` | 200 |
-| POST | `/api/locations/{location_id}/comments` | 🔐 | any | – | `CommentInput` | `Comment` | 201, 400 |
-| PATCH | `/api/comments/{comment_id}` | 🔐 | any | comment author | `CommentInput` | `Comment` | 200, 400, 403 |
-| DELETE | `/api/comments/{comment_id}` | 🔐 | any | comment author or ADMIN | – | – | 204, 403 |
+| GET | `/api/locations/{location_id}/comments` | 🔓 | – | – | `?page=&per_page=` (newest first) | Paginated `Comment` | 200, 400, 404, 500 |
+| POST | `/api/locations/{location_id}/comments` | 🔐 | any | – | `CommentInput` | `Comment` | 201, 400, 401, 404, 409, 500, 503 |
+| PATCH | `/api/comments/{comment_id}` | 🔐 | any | comment author | `CommentPatch` | `Comment` | 200, 400, 401, 403, 404, 409, 500, 503 |
+| DELETE | `/api/comments/{comment_id}` | 🔐 | any | comment author | – | – | 204, 401, 403, 404, 409, 500, 503 |
+
+All four endpoints are implemented. Public GET returns only this location's comments
+ordered by `created_at DESC, id DESC`. Page numbers start at 1 and page size defaults
+to 20 (range 1 to 100). Invalid pagination returns 400. An empty location returns
+`data: []` with zero total and pages. Missing locations or comments return 404.
+
+Writes require a valid Bearer token (401). Any role may post repeatedly, including
+on a location they own. Only the comment author may edit or delete it (403 for
+all other users, including administrators and location owners). DELETE has no body.
+
+POST requires a JSON object with `title` and `content`. PATCH accepts any subset
+and preserves omitted fields. Both trim surrounding whitespace, preserve internal
+formatting and require nonblank strings for submitted titles and content. Titles
+have no application length limit. Content allows up to 2000 characters after trimming.
+Optional `image_url` accepts a text reference up to 500 characters after trimming.
+Null or blank clears it. The server does not verify the URL or fetch the image.
+Invalid Unicode, embedded NULs and invalid field types return 400 with field errors.
+Other keys, including IDs, user details and timestamps, are ignored.
+
+Each `Comment` contains `id`, `location_id`, `user_id`, public `user` (`PublicUser`),
+`title`, `content`, nullable `image_url`, `created_at` and `updated_at`. POST and PATCH
+return the comment in `data`. Conflicts (409), unexpected errors (500) and unavailable
+authentication dependencies (503) follow the shared error contract.
+After a successful POST commit the server attempts to queue an email to the
+location author, including for the author's own comments. A 201 confirms comment
+creation only. Publication or delivery failure does not undo it. The message uses
+the original title, content and display names, even after edits or deletion.
+PATCH and DELETE never send mail. See [background tasks](BACKGROUND_TASKS.md#comment-email).
+Comment UI and image uploads remain planned.
 
 ### Favorites — Milos
 

@@ -5,7 +5,8 @@ The `worker` container runs Celery 5 with the Engine image
 result backend. Every task runs inside a Flask application context, so models,
 `db.session`, `socketio.emit` and configuration work as in a request.
 
-**Implemented:** `health.ping` (used by `GET /api/health/worker`). Everything else below is planned.
+**Implemented:** `health.ping` (used by `GET /api/health/worker`) and
+`comments.notify_author` (new location comments).
 
 ## Conventions
 
@@ -31,6 +32,65 @@ result backend. Every task runs inside a Flask application context, so models,
   task function or `.delay()` and assert on the effects.
 - **After changing tasks:** `docker compose restart worker` (the worker does not hot-reload).
 
+## Comment email
+
+After a comment POST commits, the Engine publishes one `comments.notify_author`
+event through the existing Celery broker. Every permitted role triggers the same
+flow, including a location author commenting on their own location. Failed requests,
+rolled-back writes, PATCH and DELETE do not publish. The HTTP handler never waits
+for a task result or contacts SMTP.
+
+The JSON event contains comment, commenter, location and original author IDs,
+the original commenter and location names, and the validated title and content.
+The worker reads only the original author's current registered email and releases
+the database session before delivery. No recipient address is accepted from the
+client or added to the event. Edits, renames and deletion of the comment, commenter
+or location do not cancel or rewrite the event. A missing author skips delivery.
+The subject is fixed. All submitted text goes in the plain-text body. Task log
+arguments are redacted, but the broker carries the original text until processing.
+
+### Delivery and failures
+
+Publication uses two-second Redis connect and socket timeouts with no application
+publish retries. A failure is logged and POST still returns 201. Delivery is
+best effort. A crash between commit and publication or a broker outage can lose
+an event. There is no outbox, delivery ledger or exactly-once guarantee. Retries
+after ambiguous SMTP acceptance or duplicate task execution can send duplicate mail.
+
+The worker retries transient network failures, SMTP 4xx responses and operational
+database lookup failures up to three times after the first attempt, with exponential
+backoff and jitter. SMTP 5xx responses and invalid configuration are permanent
+failures. SMTP sockets use a five-second timeout. Task soft and hard limits are
+25 and 30 seconds. Delivery failures cannot roll back the comment.
+
+### Worker mail configuration
+
+Compose passes mail settings only to the worker. The default `MAIL_BACKEND=console`
+prepares the message and logs a redacted confirmation without contacting any server.
+For SMTP set `MAIL_BACKEND=smtp`, `MAIL_SERVER`, `MAIL_PORT` (default 587) and
+`MAIL_DEFAULT_SENDER` to a valid sender. SMTP requires STARTTLS with certificate
+verification. Set `MAIL_USERNAME` and `MAIL_PASSWORD` together for authenticated
+submission. Keep credentials in the local environment. Recreate the worker after
+environment changes with `docker compose up -d --no-deps --force-recreate worker`.
+
+### Safe local verification
+
+With the Compose stack running, run these commands from the repository root.
+Use the dedicated test databases only. The tests reset the PostgreSQL test tables.
+
+```sh
+docker compose config --quiet
+docker compose exec worker celery -A run:celery_app inspect registered --timeout 5
+docker compose exec engine pytest -q tests/test_comment_notifications.py
+```
+
+Look for `comments.notify_author` in the registered tasks. Restart the worker
+after code changes if necessary. The test module checks message contents with
+mock SMTP and runs a separate solo Celery worker with a unique test Redis key
+prefix, test PostgreSQL and console mail. To repeat only that worker check, run
+`docker compose exec engine pytest -q tests/test_comment_notifications.py::test_separate_worker`.
+Neither check sends external mail or requires SMTP credentials.
+
 ## Planned tasks
 
 ### Email notifications — Luka
@@ -39,10 +99,8 @@ result backend. Every task runs inside a Flask application context, so models,
 | --- | --- | --- | --- |
 | `notifications.send_email` | `to_user_id`, `template`, `context` (small dict) | author request decided, account events | Renders a text/HTML template and sends it via SMTP. Retries with backoff on SMTP errors (max 3). |
 
-- SMTP settings (`MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
-  `MAIL_DEFAULT_SENDER`) come from the environment; in development, a `MAIL_BACKEND=console`
-  option should log the email instead of sending it, so no external service is needed.
-- Seeded accounts use `@example.com` addresses, which never receive mail.
+- The shared plain-text transport in `app/services/email_service.py` and the worker
+  configuration above are available for future account notifications.
 
 ### PDF report generation — Dusan
 

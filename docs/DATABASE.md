@@ -228,8 +228,8 @@ delete it, with no administrator exception.
 ## Location interactions ✅
 
 Migration `45590543c0ac` adds the tables mapped by `Rating`, `Comment` and
-`Favorite` in `app/models/interactions.py`. The rating endpoints are implemented.
-Comment and favorite endpoints remain planned.
+`Favorite` in `app/models/interactions.py`. Rating and comment endpoints are implemented.
+Favorite endpoints remain planned.
 Both `User` and `FishingLocation` expose lazy `ratings`, `comments` and `favorites`
 collections. Each interaction references its `user` and `location`.
 
@@ -256,16 +256,15 @@ time, with no additional columns on `fishing_locations`.
 | `location_id` | integer | no | FK → `fishing_locations.id` ON DELETE CASCADE |
 | `user_id` | integer | no | FK → `users.id` ON DELETE CASCADE |
 | `title` | text | no | CHECK contains a non-whitespace character |
-| `content` | text | no | Same CHECK. The planned API limits content to 2000 characters |
+| `content` | text | no | Same CHECK. The API limits content to 2000 characters |
 | `image_url` | varchar(500) | yes | Catch image reference only |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 Indexes on `(location_id, created_at)` for pagination and `user_id` for user deletion.
-Multiple comments per pair are allowed. Planned permissions allow only the
-comment author to edit, and the author or an ADMIN to delete a comment.
-The planned API and frontend comment
-types currently describe only `content` for the message. They will need to include
-`title` and `image_url` when the comment feature is implemented.
+Multiple comments per pair are allowed.
+Only the comment author can edit or delete the comment through the API.
+Comment creation queues a best-effort email after commit, with no delivery table.
+The comment UI and image uploads remain planned.
 
 ### `favorite_locations` (Milos) ✅
 
