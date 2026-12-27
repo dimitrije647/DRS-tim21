@@ -332,8 +332,40 @@ Comment UI and image uploads remain planned.
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/users/me/favorites` | 🔐 | any | self | `?page=&per_page=` | Paginated `Favorite` | 200 |
+| GET | `/api/users/me/favorites/status` | 🔐 | any | self | `?location_ids=12,42,87` | ID to boolean map | 200 |
 | PUT | `/api/locations/{location_id}/favorite` | 🔐 | any | self | – | – | 204 |
 | DELETE | `/api/locations/{location_id}/favorite` | 🔐 | any | self | – | – | 204 |
+
+All four favorites endpoints are implemented. ANGLER, AUTHOR and ADMIN may manage
+only their own favorites, including locations they own. The bearer token identifies
+the user. Ownership fields in the query or body have no effect.
+
+- The collection GET returns `data` entries with a full `location` (public author, species,
+  `average_rating` and `rating_count`) and the favorite's UTC `created_at`.
+  Sort order is favorite creation time descending, then location ID descending.
+  Defaults are `page=1&per_page=20`, with a maximum of 100 per page. Empty and
+  out-of-range pages return 200 with `data: []` and the usual pagination metadata.
+  Invalid pagination returns 400. An ID missing from one page may be on another.
+- The status GET accepts exactly one `location_ids` parameter with 1–100 comma-separated
+  ASCII decimal IDs in the range 1–2147483647. The limit applies before deduplication.
+  Missing, repeated, empty or malformed input (including spaces and empty elements)
+  returns 400 with `VALIDATION_ERROR`. Leading zeros are normalized. Each distinct ID
+  appears once as a string key. Unknown and unsaved locations both return false.
+  For example, `?location_ids=12,42,87` can return
+  `{"data":{"12":true,"42":false,"87":true}}`. The UI uses this lookup for
+  visible cards and details. The personal collection is available at `/favorites`.
+- PUT and DELETE need no body and return 204 with an empty body after commit.
+  PUT uses the composite key and `ON CONFLICT DO NOTHING` to preserve the original
+  timestamp across duplicate requests. DELETE succeeds even if the existing
+  location is already absent from the caller's favorites.
+- Both mutations return 404 if the location is missing at lookup. A concurrent
+  location deletion that causes a PUT foreign-key violation returns 409.
+  Missing, invalid, expired or revoked tokens return 401. An unavailable token
+  blocklist returns 503.
+- Deleting a user or location cascades to its favorites. Removing a favorite
+  only deletes that pair. When popularity caching is implemented, invalidate
+  `locations:popular` after commits that change membership, including cascades
+  in user and location deletion paths (see [Redis](REDIS.md)).
 
 ### Public author profiles — Milos
 

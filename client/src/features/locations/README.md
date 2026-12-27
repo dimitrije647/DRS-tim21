@@ -4,12 +4,18 @@
 
 Scope: location list, map, details, create/edit/delete, popular locations, public author profiles.
 
-Location, rating and comment writes share `mutationConfig()` in `locationSession.ts`.
+Location, rating, comment and favorite writes share `mutationConfig()` in `locationSession.ts`.
 It uses the same temporary session checks as `useLocationAccess` and captures the
 Bearer token synchronously before Axios runs its interceptor. A later account
 switch, token refresh or logout cannot change the identity of a submitted write.
 The engine verifies the token and permissions. Location editors and deletion
 dialogs ignore late results when the exact submitting token is no longer active.
+
+Signed-in visitors can open My Favorites at `/favorites` from the listing and
+details navigation. The interactions feature owns the route, favorite controls
+and batch membership lookup. The public grid and personal collection share
+`components/LocationCard.tsx`. The heart and details link are separate controls.
+Anonymous visitors see a sign-in prompt. No login route is assumed.
 
 Put everything for this feature here: components, pages, hooks, API calls
 (`api.ts` using `services/apiClient`) and feature-only types.

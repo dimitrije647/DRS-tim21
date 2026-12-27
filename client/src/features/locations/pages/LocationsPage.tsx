@@ -7,9 +7,9 @@ import { LoadingState } from '../../../components/LoadingState'
 import type { PaginatedResponse } from '../../../types/api'
 import type { FishingLocation, FishSpecies, WaterType, Difficulty } from '../../../types/location'
 import { DIFFICULTIES, WATER_TYPES } from '../../../types/location'
-import { LocationImage } from '../components/LocationImage'
-import { RatingSummary } from '../../interactions/RatingSummary'
-import { useLocationAccess } from '../hooks/useLocationAccess'
+import { LocationCard } from '../components/LocationCard'
+import { FavoriteButton, FavoriteFeedback } from '../../interactions/FavoriteButton'
+import { useFavoriteStatuses } from '../../interactions/useFavorites'
 import { getFishSpecies, getLocations, type LocationFilters, type LocationSort } from '../api'
 import '../locations.css'
 
@@ -38,52 +38,7 @@ const SORT_OPTIONS: { value: LocationSort; label: string }[] = [
   { value: '-name', label: 'Name: Z to A' },
 ]
 
-function LocationCard({ location }: { location: FishingLocation }) {
-  const authorName = `${location.author.first_name} ${location.author.last_name}`.trim()
-
-  return (
-    <article className="location-card">
-      <LocationImage
-        imageUrl={location.image_url}
-        locationName={location.name}
-        className="location-card__image"
-        fallbackClassName="location-card__image-fallback"
-      />
-      <div className="location-card__content">
-        <div className="location-card__heading">
-          <h2>{location.name}</h2>
-          <span className="location-card__difficulty">{location.difficulty}</span>
-        </div>
-        <p className="location-card__meta">
-          {location.water_type} · by {authorName || 'Unknown author'}
-        </p>
-        <RatingSummary location={location} />
-        {location.description && <p className="location-card__description">{location.description}</p>}
-        <dl className="location-card__details">
-          <div>
-            <dt>Recommended duration</dt>
-            <dd>{location.recommended_duration_hours} h</dd>
-          </div>
-          <div>
-            <dt>Fish species</dt>
-            <dd>{location.fish_species.map((species) => species.name).join(', ') || 'Not specified'}</dd>
-          </div>
-        </dl>
-        {location.tags.length > 0 && (
-          <ul className="location-card__tags" aria-label="Location tags">
-            {location.tags.map((tag) => <li key={tag}>{tag}</li>)}
-          </ul>
-        )}
-        <Link className="location-card__details-link" to={`/locations/${location.id}`}>
-          View location details <span aria-hidden="true">→</span>
-        </Link>
-      </div>
-    </article>
-  )
-}
-
 export function LocationsPage() {
-  const access = useLocationAccess()
   const [draft, setDraft] = useState<FilterValues>(emptyFilters)
   const [filters, setFilters] = useState<FilterValues>(emptyFilters)
   const [sort, setSort] = useState<LocationSort>('-created_at')
@@ -96,6 +51,8 @@ export function LocationsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [authorError, setAuthorError] = useState('')
+  const favorites = useFavoriteStatuses(loading || error || !result ? [] : result.data.map(item => item.id))
+  const { access } = favorites
 
   useEffect(() => {
     const controller = new AbortController()
@@ -183,6 +140,7 @@ export function LocationsPage() {
     <main className="page locations-page">
       <nav className="locations-nav" aria-label="Main navigation">
         <Link to="/">Home</Link>
+        {access.userId && <Link to="/favorites">My Favorites</Link>}
       </nav>
 
       <header className="locations-header">
@@ -273,8 +231,13 @@ export function LocationsPage() {
           <EmptyState title="No fishing locations found" description="Try changing your search or clearing some filters." />
         ) : (
           <>
+            <FavoriteFeedback favorites={favorites} />
             <div className="locations-grid">
-              {result.data.map((location) => <LocationCard key={location.id} location={location} />)}
+              {result.data.map(location => (
+                <LocationCard key={location.id} location={location}>
+                  <FavoriteButton location={location} favorites={favorites} saved={favorites.status(location.id)} />
+                </LocationCard>
+              ))}
             </div>
             {result.meta.pages > 1 && (
               <nav className="locations-pagination" aria-label="Location result pages">

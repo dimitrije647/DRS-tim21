@@ -68,6 +68,11 @@ code {
   line-height: 1.15;
 }
 
+/* Programmatic focus announces the page title without framing the whole row. */
+h1.page__title[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .page__subtitle {
   margin: 0.75rem 0 0;
   max-width: 60ch;

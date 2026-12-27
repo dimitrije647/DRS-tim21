@@ -228,8 +228,7 @@ delete it, with no administrator exception.
 ## Location interactions ✅
 
 Migration `45590543c0ac` adds the tables mapped by `Rating`, `Comment` and
-`Favorite` in `app/models/interactions.py`. Rating and comment endpoints are implemented.
-Favorite endpoints remain planned.
+`Favorite` in `app/models/interactions.py`. Rating, comment and favorite endpoints are implemented.
 Both `User` and `FishingLocation` expose lazy `ratings`, `comments` and `favorites`
 collections. Each interaction references its `user` and `location`.
 

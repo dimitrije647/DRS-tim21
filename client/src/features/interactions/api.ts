@@ -1,6 +1,6 @@
 import { apiClient } from '../../services/apiClient'
 import type { APIResponse, PaginatedResponse } from '../../types/api'
-import type { Comment, CommentInput, CommentPatch, Rating } from '../../types/location'
+import type { Comment, CommentInput, CommentPatch, Favorite, Rating } from '../../types/location'
 import { mutationConfig } from '../locations/locationSession'
 
 export async function getRatings(id: number, page: number, signal: AbortSignal) {
@@ -47,4 +47,27 @@ export async function updateComment(id: number, changes: CommentPatch) {
 
 export async function deleteComment(id: number) {
   await apiClient.delete<void>(`/comments/${id}`, mutationConfig())
+}
+
+export async function getFavorites(page: number, perPage: number, signal: AbortSignal) {
+  const response = await apiClient.get<PaginatedResponse<Favorite>>('/users/me/favorites', {
+    ...mutationConfig(), params: { page, per_page: perPage }, signal,
+  })
+  return response.data
+}
+
+export async function getFavoriteStatuses(locationIds: number[], signal: AbortSignal) {
+  if (!locationIds.length) return {}
+  const response = await apiClient.get<APIResponse<Record<string, boolean>>>('/users/me/favorites/status', {
+    ...mutationConfig(), params: { location_ids: locationIds.join(',') }, signal,
+  })
+  return response.data.data
+}
+
+export async function addFavorite(locationId: number) {
+  await apiClient.put<void>(`/locations/${locationId}/favorite`, undefined, mutationConfig())
+}
+
+export async function removeFavorite(locationId: number) {
+  await apiClient.delete<void>(`/locations/${locationId}/favorite`, mutationConfig())
 }

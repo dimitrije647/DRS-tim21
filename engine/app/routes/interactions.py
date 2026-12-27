@@ -1,12 +1,14 @@
-"""Location rating and comment endpoints."""
+"""Location ratings, comments and favorites."""
 
-from flask import Blueprint
+from flask import Blueprint, request
 
 from app.schemas.comment import serialize_comment
+from app.schemas.location import serialize_location
 from app.schemas.rating import serialize_rating
-from app.services import comment_service, rating_service
+from app.services import comment_service, favorite_service, rating_service
 from app.utils.auth import get_current_user, login_required
 from app.utils.responses import no_content_response, success_response
+from app.utils.time import to_iso
 from app.utils.validation import get_json_object
 
 bp = Blueprint("interactions", __name__, url_prefix="/api")
@@ -62,4 +64,42 @@ def update_comment(comment_id: int):
 @login_required
 def delete_comment(comment_id: int):
     comment_service.delete_comment(comment_id)
+    return no_content_response()
+
+
+@bp.get("/users/me/favorites")
+@login_required
+def list_my_favorites():
+    favorites, meta = favorite_service.list_favorites(get_current_user().id)
+    summaries = rating_service.rating_summaries([item.location_id for item in favorites])
+    return success_response(
+        [
+            {
+                "location": serialize_location(item.location, summaries.get(item.location_id)),
+                "created_at": to_iso(item.created_at),
+            }
+            for item in favorites
+        ],
+        meta=meta,
+    )
+
+
+@bp.get("/users/me/favorites/status")
+@login_required
+def favorite_statuses():
+    ids = request.args.getlist("location_ids")
+    return success_response(favorite_service.favorite_statuses(get_current_user().id, ids))
+
+
+@bp.put("/locations/<int:location_id>/favorite")
+@login_required
+def add_favorite(location_id: int):
+    favorite_service.set_favorite(location_id, get_current_user().id, enabled=True)
+    return no_content_response()
+
+
+@bp.delete("/locations/<int:location_id>/favorite")
+@login_required
+def remove_favorite(location_id: int):
+    favorite_service.set_favorite(location_id, get_current_user().id, enabled=False)
     return no_content_response()

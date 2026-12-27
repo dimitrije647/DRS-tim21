@@ -8,6 +8,8 @@ import { useLocationAccess } from '../hooks/useLocationAccess'
 import { LocationImage } from '../components/LocationImage'
 import { RatingSection } from '../../interactions/RatingSection'
 import { CommentSection } from '../../interactions/CommentSection'
+import { FavoriteButton, FavoriteFeedback } from '../../interactions/FavoriteButton'
+import { useFavoriteStatuses } from '../../interactions/useFavorites'
 import '../locations.css'
 
 function readableEnum(value: string | null | undefined): string {
@@ -30,7 +32,8 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
 }
 
 function LocationDetails({ location }: { location: FishingLocation }) {
-  const access = useLocationAccess()
+  const favorites = useFavoriteStatuses([location.id])
+  const { access } = favorites
   const authorName = `${location.author.first_name} ${location.author.last_name}`.trim()
 
   return (
@@ -48,8 +51,12 @@ function LocationDetails({ location }: { location: FishingLocation }) {
             <h1 className="page__title">{location.name}</h1>
             <p className="location-details__author">Published by {authorName || 'Unknown author'}</p>
           </div>
-          <span className="location-card__difficulty">{readableEnum(location.difficulty)}</span>
+          <div className="favorite-actions">
+            <FavoriteButton location={location} favorites={favorites} saved={favorites.status(location.id)} />
+            <span className="location-card__difficulty">{readableEnum(location.difficulty)}</span>
+          </div>
         </header>
+        <FavoriteFeedback favorites={favorites} />
 
         {access.userId === location.author.id && access.isCurrent && (
           <LocationActions key={access.sessionId} location={location} isCurrent={access.isCurrent} />
@@ -104,12 +111,14 @@ function LocationDetails({ location }: { location: FishingLocation }) {
 }
 
 export function LocationDetailsPage() {
+  const access = useLocationAccess()
   const { locationId } = useParams()
   const id = parseLocationId(locationId)
   return (
     <main className="page locations-page location-details-page">
       <nav className="locations-nav" aria-label="Location navigation">
         <Link to="/locations">← Back to locations</Link>
+        {access.userId && <Link to="/favorites">My Favorites</Link>}
       </nav>
 
       <LocationLoader id={id}>

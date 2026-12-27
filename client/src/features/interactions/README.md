@@ -3,7 +3,34 @@
 **Owner:** Milos
 
 Ratings are implemented on location cards and details. Location details also support
-comments. Favorites remain planned.
+comments. Signed-in users can manage favorites on both views and at `/favorites`.
+
+## Favorites
+
+`useFavoriteStatuses` performs one cancellable GET to `/users/me/favorites/status`
+per visible batch (one ID for details). Send 1–100 positive 32-bit decimal IDs
+in a single comma-separated `location_ids` parameter. The server applies the limit
+before deduplication and returns false for nonexistent IDs. Failed reads leave
+membership unknown and offer a retry without blocking public content.
+
+`useFavorites` shares pending IDs and versioned, confirmed changes across mounted
+views and navigation. A newer write takes precedence over an older read. The
+session generation changes when the token changes, resetting results and feedback.
+In-flight locks belong to a user and location. If that user returns before a
+write settles, the lock still applies. A successful or uncertain old write
+triggers fresh reads for that user without applying the old response.
+Requests capture the token synchronously via `mutationConfig()`. Only a 401
+for the current token clears it. The server verifies identity and allows all
+three roles to manage their own collection, including their own locations.
+
+`FavoritesPage` reads 12 nested favorites at a time in server order. The date
+on a card is the outer favorite timestamp. Successful changes refresh the
+collection and correct the page when necessary. A failed refresh is reported
+separately. Network errors, timeouts and server failures trigger a read to
+reconcile membership. If the server may still be processing a write, users
+can check favorites again. Warnings are kept per location until dismissed,
+superseded by a successful write there, or cleared by a session change.
+Writes are never automatically replayed.
 
 ## Ratings
 

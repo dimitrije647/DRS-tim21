@@ -716,7 +716,12 @@ paths:
     get:
       tags: [Favorites]
       operationId: listMyFavorites
-      x-status: planned
+      summary: List the authenticated user's favorite locations
+      description: |
+        ANGLER, AUTHOR and ADMIN see only their own favorites, including their own
+        locations. Ordered by favorite created_at descending, then location ID
+        descending. Empty and out-of-range pages return an empty data array.
+      x-status: implemented
       x-owner: Milos
       x-ownership: self
       security: [{ bearerAuth: [] }]
@@ -736,15 +741,67 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Favorite" }
                   meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /api/users/me/favorites/status:
+    get:
+      tags: [Favorites]
+      operationId: getFavoriteStatuses
+      summary: Check favorite membership for the authenticated user
+      description: |
+        ANGLER, AUTHOR and ADMIN see only their own membership. Supply exactly one
+        location_ids parameter. The limit applies before deduplication. IDs are
+        normalized to decimal string keys without leading zeros. Missing locations
+        and unsaved locations both return false. Missing, repeated, empty, malformed
+        or out-of-range input returns 400.
+      x-status: implemented
+      x-owner: Milos
+      x-ownership: self
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: location_ids
+          in: query
+          required: true
+          description: Comma-separated ASCII decimal integers without spaces or empty elements.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items: { type: integer, minimum: 1, maximum: 2147483647 }
+          example: [12, 42, 87]
+      responses:
+        "200":
+          description: Membership for each distinct requested ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: { type: boolean }
+              example: { data: { "12": true, "42": false, "87": true } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /api/locations/{location_id}/favorite:
+    description: |
+      All authenticated roles may change only their own favorites, including
+      locations they own. No request body is needed. A missing location returns 404.
     parameters:
       - $ref: "#/components/parameters/LocationId"
     put:
       tags: [Favorites]
       operationId: addFavorite
       summary: Add to favorites (idempotent)
-      x-status: planned
+      description: |
+        Duplicate additions preserve the original favorite timestamp. A foreign-key
+        conflict during concurrent location deletion returns 409.
+      x-status: implemented
       x-owner: Milos
       x-ownership: self
       security: [{ bearerAuth: [] }]
@@ -752,10 +809,14 @@ paths:
         "204": { $ref: "#/components/responses/NoContent" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       tags: [Favorites]
       operationId: removeFavorite
-      x-status: planned
+      summary: Remove from favorites (idempotent)
+      description: Returns 204 even if the existing location was already absent from favorites.
+      x-status: implemented
       x-owner: Milos
       x-ownership: self
       security: [{ bearerAuth: [] }]
@@ -763,6 +824,7 @@ paths:
         "204": { $ref: "#/components/responses/NoContent" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ---------------------------------------------------------------- Authors (Milos)
   /api/authors/top:
