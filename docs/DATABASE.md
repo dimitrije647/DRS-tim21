@@ -17,7 +17,7 @@ implemented by the owner with their own migration).
 | `location_comments` | ✅ | Milos | Titled comments with an optional catch image reference |
 | `favorite_locations` | ✅ | Milos | User's favorite locations |
 | `location_followers` | 📝 | Dusan | Users following a location for catch notifications |
-| `catch_records` | 📝 | Dusan | Catch diary entries |
+| `catch_records` | ✅ | Dusan | Catch diary entries |
 
 ## ER diagram
 
@@ -218,6 +218,12 @@ they are free-form labels without their own attributes (filter with `tags @> ARR
 Only an `AUTHOR` may create a location. Only its publisher (`author_id`) may edit or
 delete it, with no administrator exception.
 
+Public author profiles derive publication counts and rating statistics at read
+time. A left join to `location_ratings` counts distinct locations and averages
+individual scores. A separate query selects the heaviest catch at the author's
+current locations, so multiple catches cannot multiply rating rows. A catch
+detached by location deletion no longer qualifies. No profile counters are stored.
+
 ### `location_fish_species` ✅
 
 | Column | Type | Notes |
@@ -306,7 +312,9 @@ at most one open request per user. Approving sets `users.role = 'AUTHOR'` in the
 | `location_id` | integer | PK, FK → `fishing_locations.id` ON DELETE CASCADE; index (who follows location X) |
 | `created_at` | timestamptz | |
 
-### `catch_records` (Dusan)
+### `catch_records` (Dusan) ✅
+
+Migration `b08b6983f7b6` creates the table and its three indexes.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |

@@ -17,6 +17,12 @@ and batch membership lookup. The public grid and personal collection share
 `components/LocationCard.tsx`. The heart and details link are separate controls.
 Anonymous visitors see a sign-in prompt. No login route is assumed.
 
+Location cards (including My Favorites) and location details use `AuthorLink`
+for AUTHOR and ADMIN bylines. The [public profile](../authors/README.md) at
+`/authors/:userId` links back to browsing and reuses the same cards for
+published locations. ANGLER names and the current profile's own bylines stay
+plain text. Popular locations and Top Authors remain planned.
+
 Put everything for this feature here: components, pages, hooks, API calls
 (`api.ts` using `services/apiClient`) and feature-only types.
 

@@ -854,7 +854,12 @@ paths:
     get:
       tags: [Authors]
       operationId: getAuthorProfile
-      x-status: planned
+      summary: Get a public author profile
+      description: |
+        Public for AUTHOR and ADMIN accounts, including those without locations.
+        Missing users, other roles and IDs outside 1–2147483647 return 404.
+      security: []
+      x-status: implemented
       x-owner: Milos
       responses:
         "200":
@@ -873,13 +878,22 @@ paths:
     get:
       tags: [Authors]
       operationId: listAuthorLocations
-      x-status: planned
+      summary: List an author's published fishing locations
+      description: |
+        Public for AUTHOR and ADMIN accounts. Missing users, other roles and IDs
+        outside 1–2147483647 return 404. Only page and per_page affect results.
+        The path fixes the owner. Results include rating summaries and are ordered
+        by created_at descending, then ID descending. Empty and out-of-range pages
+        return 200 with an empty data array. Invalid pagination returns 400.
+      security: []
+      x-status: implemented
       x-owner: Milos
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
         "200": { $ref: "#/components/responses/PaginatedLocations" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   # ---------------------------------------------------------------- Following (Dusan)
@@ -1433,15 +1447,31 @@ components:
         updated_at: { type: string, format: date-time }
     AuthorProfile:
       type: object
-      required: [id, first_name, last_name, role, profile_image_url, location_count, average_rating]
+      additionalProperties: false
+      required: [id, first_name, last_name, role, profile_image_url, created_at,
+        location_count, average_rating, rating_count, largest_catch]
       properties:
         id: { type: integer }
         first_name: { type: string }
         last_name: { type: string }
-        role: { $ref: "#/components/schemas/UserRole" }
+        role: { type: string, enum: [AUTHOR, ADMIN] }
         profile_image_url: { type: [string, "null"] }
-        location_count: { type: integer }
-        average_rating: { type: [number, "null"] }
+        created_at: { type: string, format: date-time, description: UTC account registration timestamp }
+        location_count: { type: integer, minimum: 0, description: All existing locations owned by this user }
+        average_rating:
+          type: [number, "null"]
+          description: |
+            Mean of all individual ratings on these locations, rounded once to two
+            decimals. Unrated locations contribute no scores. Null without ratings.
+        rating_count: { type: integer, minimum: 0, description: Number of individual scores received }
+        largest_catch:
+          description: |
+            Heaviest catch by any angler at an existing location owned by this user.
+            Equal weights favor earliest caught_at then lowest catch ID. Includes
+            the actual angler and excludes notes and images. Null if none qualify.
+          oneOf:
+            - $ref: "#/components/schemas/RecordCatch"
+            - type: "null"
     RegisterRequest:
       type: object
       required: [first_name, last_name, email, password, date_of_birth, gender, country, street, street_number]

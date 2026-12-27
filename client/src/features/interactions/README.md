@@ -3,7 +3,10 @@
 **Owner:** Milos
 
 Ratings are implemented on location cards and details. Location details also support
-comments. Signed-in users can manage favorites on both views and at `/favorites`.
+comments. Signed-in users can manage favorites on both views, at `/favorites`
+and in the published locations on [public author profiles](../authors/README.md).
+Profiles use the same batch lookup, feedback and per-user mutation locks.
+Public profile and location requests are independent of membership failures.
 
 ## Favorites
 

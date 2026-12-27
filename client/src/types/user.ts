@@ -1,5 +1,7 @@
 /** Users, roles and author verification (owner: Luka). Mirrors engine/app/models/enums.py. */
 
+import type { RecordCatch } from './catch'
+
 export const USER_ROLES = ['ANGLER', 'AUTHOR', 'ADMIN'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
@@ -30,8 +32,12 @@ export interface User extends PublicUser {
 
 /** Public author profile (owner: Milos). */
 export interface AuthorProfile extends PublicUser {
+  role: 'AUTHOR' | 'ADMIN'
+  created_at: string
   location_count: number
   average_rating: number | null
+  rating_count: number
+  largest_catch: RecordCatch | null
 }
 
 export const VERIFICATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const

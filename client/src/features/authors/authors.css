@@ -1,0 +1,123 @@
+.author-link {
+  color: var(--color-accent);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+  overflow-wrap: anywhere;
+}
+
+.author-link:hover {
+  color: var(--color-text);
+}
+
+.author-link:focus-visible,
+.author-publications > h2:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.author-page {
+  overflow-wrap: anywhere;
+}
+
+.author-panel {
+  --panel-padding: clamp(1.15rem, 4vw, 2rem);
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at top left, #164951, transparent 65%), var(--color-surface);
+}
+
+.author-overview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 1.25rem;
+  padding: var(--panel-padding);
+}
+
+.author-avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(4rem, 10vw, 6rem);
+  aspect-ratio: 1;
+  border: 2px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-accent);
+  font-size: clamp(1.25rem, 3vw, 2rem);
+  font-weight: 700;
+  overflow: hidden;
+}
+
+.author-avatar img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.author-muted {
+  margin: 0.35rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+
+.author-stats {
+  border-left: 1px solid var(--color-surface-border);
+  padding-left: var(--panel-padding);
+}
+
+.author-stats strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 1.125rem;
+}
+
+.author-catch {
+  border-top: 1px solid var(--color-surface-border);
+  padding: 1.25rem var(--panel-padding);
+}
+
+.author-catch h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.author-record {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.85rem;
+}
+
+.author-record strong {
+  color: var(--color-accent);
+  font-size: 1.2rem;
+}
+
+.author-publications > h2 {
+  width: fit-content;
+  margin: 1.75rem 0 1rem;
+  scroll-margin-top: 1.25rem;
+}
+
+@media (max-width: 760px) {
+  .author-overview {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .author-stats {
+    grid-column: 1 / -1;
+    border: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .author-record {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+}

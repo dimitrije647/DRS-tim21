@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import type { FishingLocation } from '../../../types/location'
+import { AuthorLink } from '../../authors/AuthorLink'
 import { LocationLoader } from '../components/LocationLoader'
 import { LocationActions } from '../components/LocationActions'
 import { parseLocationId } from '../locationId'
@@ -34,7 +35,6 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
 function LocationDetails({ location }: { location: FishingLocation }) {
   const favorites = useFavoriteStatuses([location.id])
   const { access } = favorites
-  const authorName = `${location.author.first_name} ${location.author.last_name}`.trim()
 
   return (
     <article className="location-details">
@@ -49,7 +49,7 @@ function LocationDetails({ location }: { location: FishingLocation }) {
           <div>
             <p className="page__eyebrow">Fishing location</p>
             <h1 className="page__title">{location.name}</h1>
-            <p className="location-details__author">Published by {authorName || 'Unknown author'}</p>
+            <p className="location-details__author">Published by <AuthorLink author={location.author} /></p>
           </div>
           <div className="favorite-actions">
             <FavoriteButton location={location} favorites={favorites} saved={favorites.status(location.id)} />

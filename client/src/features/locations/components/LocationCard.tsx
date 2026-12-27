@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { FishingLocation } from '../../../types/location'
+import { AuthorLink } from '../../authors/AuthorLink'
 import { RatingSummary } from '../../interactions/RatingSummary'
 import { LocationImage } from './LocationImage'
 
-export function LocationCard({ location, children, savedAt }: {
+export function LocationCard({ location, children, savedAt, heading: Heading = 'h2' }: {
   location: FishingLocation
   children: ReactNode
   savedAt?: string
+  heading?: 'h2' | 'h3'
 }) {
-  const authorName = `${location.author.first_name} ${location.author.last_name}`.trim()
-
   return (
     <article className="location-card">
       <LocationImage
@@ -21,11 +21,11 @@ export function LocationCard({ location, children, savedAt }: {
       />
       <div className="location-card__content">
         <div className="location-card__heading">
-          <h2>{location.name}</h2>
+          <Heading>{location.name}</Heading>
           {children}
         </div>
         <p className="location-card__meta">
-          <span className="location-card__difficulty">{location.difficulty}</span> {location.water_type} · by {authorName || 'Unknown author'}
+          <span className="location-card__difficulty">{location.difficulty}</span> {location.water_type} · by <AuthorLink author={location.author} />
         </p>
         {savedAt && <p className="location-card__meta">Saved <time dateTime={savedAt}>
           {new Date(savedAt).toLocaleDateString()}

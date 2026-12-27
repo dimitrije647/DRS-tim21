@@ -372,10 +372,36 @@ the user. Ownership fields in the query or body have no effect.
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/authors/top` | 🔓 | – | – | `?limit=` (default 10, max 50) | `AuthorProfile[]` | 200 |
-| GET | `/api/authors/{user_id}` | 🔓 | – | – | – | `AuthorProfile` | 200 |
-| GET | `/api/authors/{user_id}/locations` | 🔓 | – | – | `?page=&per_page=` | Paginated `FishingLocation` | 200 |
+| GET | `/api/authors/{user_id}` | 🔓 | – | – | – | `AuthorProfile` | 200, 404 |
+| GET | `/api/authors/{user_id}/locations` | 🔓 | – | – | `?page=&per_page=` | Paginated `FishingLocation` | 200, 400, 404 |
 
-`/api/authors/{user_id}` returns `404` for users who are not `AUTHOR`/`ADMIN`.
+The profile and published locations endpoints are implemented and public.
+`/api/authors/top` is still planned. Both implemented endpoints return 404 for
+missing users, roles other than AUTHOR or ADMIN, and IDs outside the positive
+32-bit integer range. An eligible account needs no publications to have a profile.
+
+The profile returns a flat `data` object. All ten fields are present. The public
+identity fields are `id`, `first_name`, `last_name`, `role` and nullable
+`profile_image_url`. The UTC registration timestamp is `created_at`.
+`location_count` counts all existing locations owned by the account.
+
+The following implementation decisions define the statistics.
+
+- `rating_count` counts individual ratings across those locations.
+  `average_rating` is the arithmetic mean of those scores, rounded once to two
+  decimal places. Unrated locations contribute no scores. With no ratings the
+  count is zero and the average is null.
+- `largest_catch` is the public `RecordCatch` for the heaviest catch by **any**
+  angler at those locations. Equal weights favor the earliest `caught_at`, then
+  the smallest catch ID. The actual angler is included. Notes, images and
+  detached catches are excluded. With no qualifying catch the field is null.
+
+The locations endpoint returns complete `FishingLocation` objects with per-location
+rating summaries, ordered by `created_at` descending then ID descending. Only
+`page` (default 1) and `per_page` (default 20, maximum 100) affect the result.
+Query parameters cannot change the author, filters or ordering. Invalid pagination
+returns 400 with `VALIDATION_ERROR`. Empty and out-of-range pages return 200 with
+`data: []` and the standard `page`, `per_page`, `total` and `pages` metadata.
 
 ### Location following — Dusan
 
