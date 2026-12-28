@@ -82,6 +82,8 @@ Lists are paginated:
 ### Pagination, filtering and sorting
 
 - `?page=` (1-based, default 1) and `?per_page=` (default 20, max 100); invalid values → `400`.
+- The offset `(page - 1) * per_page` must fit PostgreSQL's signed 64-bit range.
+  Values above `9223372036854775807` return `400 VALIDATION_ERROR` on `page` before pagination.
 - Use `paginate(select(...).order_by(...))` from `app/utils/pagination.py`.
 - Filters are plain query parameters (`?water_type=RIVER&difficulty=EASY`).
 - Sorting: `?sort=<field>` ascending, `?sort=-<field>` descending; each endpoint lists allowed fields.

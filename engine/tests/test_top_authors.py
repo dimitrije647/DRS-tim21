@@ -94,7 +94,9 @@ def test_global_limits_and_queries(client, make_user, make_location, angler_user
         author = make_user(UserRole.AUTHOR)
         loc = make_location(author)
         authors.append(author.id)
-        winners[author.id] = catch(angler_user.id, loc.id, fish_species.id, 2).id
+        angler = make_user(UserRole.ANGLER)
+        winner = catch(angler.id, loc.id, fish_species.id, 2)
+        winners[author.id] = (winner.id, angler.id)
     db.session.commit()
     rating_service.save_rating(loc.id, angler_user.id, {"score": 1})
     expected = [authors[-1], *authors[:-1]]
@@ -107,7 +109,9 @@ def test_global_limits_and_queries(client, make_user, make_location, angler_user
         items = response.json["data"]
         assert ids(items) == expected[:limit]
         for item in items:
-            assert item["largest_catch"]["catch_id"] == winners[item["id"]]
+            record = item["largest_catch"]
+            assert set(record["angler"]) == PUBLIC
+            assert (record["catch_id"], record["angler"]["id"]) == winners[item["id"]]
 
 
 def test_ranking_and_ties(client, make_user, make_location):

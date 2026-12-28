@@ -53,18 +53,67 @@ def snapshot(redis, keys):
 def guarded_executor(execute, trace, expected_keys):
     """Reject unexpected ranking DELs before sending even the first key to Redis."""
     def as_bytes(value):
-        return value.encode() if isinstance(value, str) else bytes(value)
+        if isinstance(value, str):
+            return value.encode()
+        if isinstance(value, bytes):
+            return value
+        raise AssertionError("Unsupported Redis argument type")
+
+    expected = tuple(map(as_bytes, expected_keys))
 
     def record(command, *args, **kwargs):
         if as_bytes(command).upper() == b"DEL" and any(
             as_bytes(key).startswith((b"locations:", b"authors:")) for key in args
         ):
-            if trace != ["commit"] or args != expected_keys:
+            if trace != ["commit"] or tuple(map(as_bytes, args)) != expected:
                 raise AssertionError("Unexpected ranking deletion")
-            trace.append(args)
+            trace.append(expected_keys)
         return execute(command, *args, **kwargs)
 
     return record
+
+
+@pytest.mark.parametrize("args", [
+    ("authors:test:private", "authors:test:private:build"),
+    (b"authors:test:private", b"authors:test:private:build"),
+    ("authors:test:private", b"authors:test:private:build"),
+])
+def test_guard_accepts_equivalent_keys_only_after_commit(args):
+    execute = Mock()
+    keys = (b"authors:test:private", "authors:test:private:build")
+    trace = []
+    record = guarded_executor(execute, trace, keys)
+    with pytest.raises(AssertionError, match="Unexpected ranking deletion"):
+        record(b"DEL", *args)
+    execute.assert_not_called()
+    trace.append("commit")
+    record(b"DEL", *args)
+    assert trace == ["commit", keys]
+    execute.assert_called_once_with(b"DEL", *args)
+
+
+def test_guard_rejects_integer_list_before_dispatch():
+    execute = Mock()
+    key = b"authors:test:private"
+    record = guarded_executor(execute, ["commit"], (key,))
+    with pytest.raises(AssertionError, match="Unsupported Redis argument type"):
+        record("DEL", list(key))
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [
+    ("authors:test:private", b"authors:top:build"),
+    ("authors:test:private", "authors:test:private:build", b"locations:popular"),
+    (b"authors:test:private:build", "authors:test:private"),
+    ("authors:test:private",),
+])
+def test_guard_rejects_wrong_first_deletion_before_dispatch(args):
+    execute = Mock()
+    keys = ("authors:test:private", "authors:test:private:build")
+    record = guarded_executor(execute, ["commit"], keys)
+    with pytest.raises(AssertionError, match="Unexpected ranking deletion"):
+        record("DEL", *args)
+    execute.assert_not_called()
 
 
 @pytest.mark.parametrize("extra", [

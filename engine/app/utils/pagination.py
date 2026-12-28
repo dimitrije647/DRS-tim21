@@ -17,6 +17,7 @@ from app.utils.errors import ValidationError
 
 DEFAULT_PER_PAGE = 20
 MAX_PER_PAGE = 100
+MAX_OFFSET = 2**63 - 1  # PostgreSQL OFFSET is a signed bigint.
 
 
 def _positive_int(name: str, default: int, maximum: int | None = None) -> int:
@@ -34,10 +35,11 @@ def _positive_int(name: str, default: int, maximum: int | None = None) -> int:
 
 
 def get_pagination_args() -> tuple[int, int]:
-    return (
-        _positive_int("page", 1),
-        _positive_int("per_page", DEFAULT_PER_PAGE, MAX_PER_PAGE),
-    )
+    page = _positive_int("page", 1)
+    per_page = _positive_int("per_page", DEFAULT_PER_PAGE, MAX_PER_PAGE)
+    if (page - 1) * per_page > MAX_OFFSET:
+        raise ValidationError(details={"page": ["Page offset is too large for this page size."]})
+    return page, per_page
 
 
 def paginate(statement: Select) -> tuple[list[Any], dict[str, int]]:

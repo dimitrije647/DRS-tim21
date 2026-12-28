@@ -45,6 +45,7 @@ def test_empty(database, client):
 
 @pytest.mark.parametrize("raw", [
     "", "0", "-1", "51", "1.5", "abc", "1&limit=1", "1&limit=2", "%20", "9" * 5000,
+    "１", "%2B1",
 ])
 def test_invalid_limit(database, client, raw):
     response, queries = _measured_get(database, client, "?limit=" + raw)
@@ -61,6 +62,8 @@ def test_limits_and_query_count(database, client, make_location, author_user, an
     favorite_service.set_favorite(ids[0], angler_user.id, enabled=True)
     expected = [ids[0], *reversed(ids[1:])]
     assert _ids(client, "?page=2&sort=name&q=missing") == expected[:10]
+    assert _ids(client, "?limit=0005") == expected[:5]
+    assert _ids(client, "?limit=" + "0" * 5000 + "50") == expected[:50]
     for limit in (1, 50):
         response, queries = _measured_get(database, client, f"?limit={limit}")
         assert queries == 2
