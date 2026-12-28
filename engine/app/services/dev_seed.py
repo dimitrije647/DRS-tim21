@@ -18,6 +18,7 @@ from app.extensions import db
 from app.models.enums import Difficulty, Gender, Season, TimeOfDay, UserRole, WaterType
 from app.models.location import FishingLocation, FishSpecies
 from app.models.user import User
+from app.services import ranking_cache
 
 DEV_PASSWORD = "DevPassword123!"
 
@@ -203,4 +204,5 @@ def seed_development_data() -> SeedResult:
         result.locations.append(location)
 
     db.session.commit()
+    ranking_cache.invalidate_both_rankings()
     return result

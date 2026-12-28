@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 from decimal import Decimal
 
+from flask import current_app
+from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.datastructures import MultiDict
@@ -12,6 +14,7 @@ from app.models.enums import Difficulty, Season, TimeOfDay, WaterType
 from app.models.interactions import Favorite, Rating
 from app.models.location import MAX_TAG_LENGTH, MAX_TAGS, FishingLocation, FishSpecies
 from app.models.user import User
+from app.services import ranking_cache
 from app.utils.errors import NotFoundError, ValidationError
 from app.utils.pagination import paginate
 from app.utils.time import utc_now
@@ -85,18 +88,26 @@ def list_locations(args: Mapping[str, str]) -> tuple[list[FishingLocation], dict
     return paginate(statement.order_by(*_SORTS[sort]))
 
 
+_POPULAR_MAX = 50
+_PopularResults = list[tuple[FishingLocation, tuple[float, int] | None]]
+
+
+def _popular_ratings(ids: list[int] | None = None):
+    statement = select(
+        Rating.location_id,
+        func.round(func.avg(Rating.score), 2).label("average_rating"),
+        func.count().label("rating_count"),
+    )
+    if ids is None:
+        statement = statement.add_columns(func.sum(Rating.score - 3).label("support"))
+    else:
+        statement = statement.where(Rating.location_id.in_(ids))
+    return statement.group_by(Rating.location_id).subquery()
+
+
 def _popular_location_query():
     # Each join must contribute at most one row per location, even with many favorites.
-    ratings = (
-        select(
-            Rating.location_id,
-            func.round(func.avg(Rating.score), 2).label("average_rating"),
-            func.count().label("rating_count"),
-            func.sum(Rating.score - 3).label("support"),
-        )
-        .group_by(Rating.location_id)
-        .subquery()
-    )
+    ratings = _popular_ratings()
     favorites = (
         select(Favorite.location_id, func.count().label("favorite_count"))
         .group_by(Favorite.location_id)
@@ -117,23 +128,101 @@ def _popular_location_query():
     )
 
 
-def list_popular_locations(
-    args: MultiDict[str, str],
-) -> list[tuple[FishingLocation, tuple[float, int] | None]]:
+def _popular_limit(args: MultiDict[str, str]) -> int:
     limits = args.getlist("limit")
     limit = 10
     if limits:
         digits = limits[0].lstrip("0")
         if (len(limits) != 1 or not digits.isascii() or not digits.isdecimal()
-                or len(digits) > 2 or int(digits) > 50):
+                or len(digits) > 2 or int(digits) > _POPULAR_MAX):
             raise ValidationError(details={"limit": ["Provide one integer between 1 and 50."]})
         limit = int(digits)
 
-    rows = db.session.execute(_popular_location_query().limit(limit))
+    return limit
+
+
+def _cached_ids(raw: bytes) -> list[int] | None:
+    entries = ranking_cache.decode(raw)
+    if not isinstance(entries, list) or len(entries) > _POPULAR_MAX:
+        return None
+    ids = []
+    previous = None
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.keys() != {"id", "score"}:
+            return None
+        location_id, score = entry["id"], entry["score"]
+        if (type(location_id) is not int or not 1 <= location_id <= 2_147_483_647
+                or location_id in ids or type(score) is not int
+                or not -(2**63) <= score < 2**63 or (previous is not None and score > previous)):
+            return None
+        ids.append(location_id)
+        previous = score
+    return ids
+
+
+def _hydrate_popular(ids: list[int]) -> _PopularResults | None:
+    if not ids:
+        return []
+    ratings = _popular_ratings(ids)
+    statement = (
+        _location_query()
+        .where(FishingLocation.id.in_(ids))
+        .outerjoin(ratings, ratings.c.location_id == FishingLocation.id)
+        .add_columns(ratings.c.average_rating, ratings.c.rating_count)
+    )
+    by_id = {
+        location.id: (location, (float(average), count) if count else None)
+        for location, average, count in db.session.execute(statement)
+    }
+    if len(by_id) != len(ids):
+        return None
+    return [by_id[location_id] for location_id in ids]
+
+
+def _rank_popular(limit: int, token: str | None = None) -> _PopularResults:
+    try:
+        statement = _popular_location_query().limit(_POPULAR_MAX if token else limit)
+        rows = db.session.execute(statement).all()
+    except Exception:
+        if token:
+            ranking_cache.release(ranking_cache.POPULAR_BUILD, token)
+        raise
+    if token:
+        entries = [{"id": location.id, "score": score} for location, _, _, score in rows]
+        ranking_cache.publish(
+            ranking_cache.POPULAR_KEY, ranking_cache.POPULAR_BUILD, token, entries,
+            current_app.config["POPULAR_LOCATIONS_CACHE_TTL_SECONDS"],
+        )
     return [
         (location, (float(average), count) if count else None)
-        for location, average, count, _score in rows
+        for location, average, count, _score in rows[:limit]
     ]
+
+
+def list_popular_locations(args: MultiDict[str, str]) -> _PopularResults:
+    limit = _popular_limit(args)
+    if not current_app.config["POPULAR_LOCATIONS_CACHE_ENABLED"]:
+        return _rank_popular(limit)
+
+    try:
+        raw = ranking_cache.read(ranking_cache.POPULAR_KEY)
+    except RedisError:
+        current_app.logger.warning("Ranking cache read failed")
+        return _rank_popular(limit)
+
+    if raw is not None:
+        ids = _cached_ids(raw)
+        if ids is not None:
+            hydrated = _hydrate_popular(ids[:limit])
+            if hydrated is not None:
+                return hydrated
+
+    try:
+        token = ranking_cache.acquire(ranking_cache.POPULAR_KEY, ranking_cache.POPULAR_BUILD, raw)
+    except RedisError:
+        current_app.logger.warning("Ranking cache build acquisition failed")
+        token = None
+    return _rank_popular(limit, token)
 
 
 def get_location(location_id: int) -> FishingLocation:
@@ -265,6 +354,7 @@ def create_location(author: User, data: dict) -> FishingLocation:
     location = FishingLocation(author_id=author.id, **_validate_location(data, partial=False))
     db.session.add(location)
     db.session.commit()
+    ranking_cache.invalidate_both_rankings()
     return location
 
 
@@ -276,8 +366,10 @@ def update_location(location: FishingLocation, data: dict) -> None:
     for field, value in values.items():
         setattr(location, field, value)
     db.session.commit()
+    ranking_cache.invalidate_both_rankings()
 
 
 def delete_location(location: FishingLocation) -> None:
     db.session.delete(location)
     db.session.commit()
+    ranking_cache.invalidate_both_rankings()

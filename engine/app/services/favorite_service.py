@@ -7,6 +7,7 @@ from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.models.interactions import Favorite
 from app.models.location import FishingLocation
+from app.services import ranking_cache
 from app.utils.auth import get_or_404
 from app.utils.errors import ValidationError
 from app.utils.pagination import paginate
@@ -65,3 +66,4 @@ def set_favorite(location_id: int, user_id: int, *, enabled: bool) -> None:
     except Exception:
         db.session.rollback()
         raise
+    ranking_cache.invalidate_popular_locations()

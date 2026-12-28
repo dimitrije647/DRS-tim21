@@ -14,6 +14,13 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _positive_seconds(name: str, default: int) -> int:
+    digits = os.environ.get(name, str(default)).strip().lstrip("0")
+    if len(digits) <= 5 and digits.isascii() and digits.isdecimal() and int(digits) <= 86400:
+        return int(digits)
+    raise ValueError(f"{name} must be an integer from 1 through 86400 seconds")
+
+
 def _env_list(name: str, default: str) -> list[str]:
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
@@ -49,6 +56,10 @@ class BaseConfig:
     # Redis (cache, rate limiting, JWT blacklist, Socket.IO message queue)
     REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
     REDIS_TIMEOUT_SECONDS = float(os.environ.get("REDIS_TIMEOUT_SECONDS", "2"))
+    POPULAR_LOCATIONS_CACHE_ENABLED = _env_bool("POPULAR_LOCATIONS_CACHE_ENABLED")
+    POPULAR_LOCATIONS_CACHE_TTL_SECONDS = _positive_seconds("POPULAR_LOCATIONS_CACHE_TTL_SECONDS", 600)
+    TOP_AUTHORS_CACHE_ENABLED = _env_bool("TOP_AUTHORS_CACHE_ENABLED")
+    TOP_AUTHORS_CACHE_TTL_SECONDS = _positive_seconds("TOP_AUTHORS_CACHE_TTL_SECONDS", 600)
 
     # JWT (the authentication feature builds on top of this)
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "dev-insecure-jwt-secret-key")
@@ -107,6 +118,8 @@ class TestingConfig(BaseConfig):
     SQLALCHEMY_DATABASE_URI = os.environ.get("TEST_DATABASE_URL", "sqlite://")
     SQLALCHEMY_ENGINE_OPTIONS = engine_options_for(SQLALCHEMY_DATABASE_URI)
     REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
+    POPULAR_LOCATIONS_CACHE_ENABLED = False
+    TOP_AUTHORS_CACHE_ENABLED = False
     SOCKETIO_MESSAGE_QUEUE = None
     CELERY = {
         **BaseConfig.CELERY,

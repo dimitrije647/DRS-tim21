@@ -261,8 +261,16 @@ full `FishingLocation` objects in `data`, without pagination metadata, scores or
 favorite counts. An empty database returns `{"data":[]}`.
 
 The assignment requires caching popular locations and leaves the formula open.
-Redis caching is planned. PostgreSQL currently ranks all locations before applying
-the limit. Our chosen score is `favorite_count + SUM(rating_score - 3)`, using
+The [Redis ranking cache](REDIS.md#popular-locations) is disabled by default.
+After location, rating or favorite writes commit, the service attempts to
+invalidate the ranking and revoke build ownership before responding, even if
+reads are disabled. When enabled, all limits share one top-50
+ranking. PostgreSQL supplies current details and rating summaries for the selected
+locations. Ranking order and membership can lag behind writes until expiry or
+invalidation. Redis failures fall back to PostgreSQL without changing the contract.
+
+PostgreSQL ranks all locations before applying the limit. Our chosen score is
+`favorite_count + SUM(rating_score - 3)`, using
 integer contributions and zero for missing interactions. A favorite adds one point.
 Ratings from 1 through 5 contribute −2, −1, 0, +1 and +2 respectively. Comments
 and catches have no effect. Negative scores are valid, and locations without
@@ -410,7 +418,17 @@ ratings across those publications, highest first, with unrated publishers last.
 Break ties by more ratings, then more distinct publications, then lower user ID.
 Only the displayed mean is rounded to two decimals. Favorites, comments and
 catches do not affect rank. Each entry includes the same `largest_catch` as the
-profile below. Redis caching remains planned.
+profile below.
+
+The [Top Authors cache](REDIS.md#top-authors) is disabled by default. Committed
+location and rating writes trigger synchronous best-effort invalidation before
+the response, regardless of read flags. A Redis failure preserves the successful
+write response. All limits share one top-50 ranking when
+enabled. Order, membership, counts and average ratings can lag behind the
+individual profile until invalidation or expiry. PostgreSQL verifies selected
+publishers and supplies current public identities and largest catches on each
+hit. Redis failures fall back to PostgreSQL. Internal reports use PostgreSQL
+directly.
 
 The profile returns a flat `data` object. All ten fields are present. The public
 identity fields are `id`, `first_name`, `last_name`, `role` and nullable

@@ -450,7 +450,12 @@ paths:
         from 1 to 50 (default 10). Blank, repeated, malformed or out-of-range values
         return 400 VALIDATION_ERROR with details.limit. Other parameters are ignored.
         The assignment requires caching and leaves the ranking formula open.
-        Redis caching remains planned. Our PostgreSQL ranking uses the integer score
+        Redis reads are disabled by default. Committed location, rating and favorite
+        writes trigger best-effort invalidation before the response even with reads off.
+        When enabled, all limits share the top 50. Membership and order can be stale
+        until expiry or invalidation. PostgreSQL supplies current location details
+        and rating summaries and handles ranking if Redis is unavailable.
+        Our PostgreSQL ranking uses the integer score
         favorite_count + SUM(rating_score - 3), with missing contributions treated
         as zero. Negative scores and locations without interactions are eligible.
         Comments and catches do not count. Order by score, favorite count, rating
@@ -857,7 +862,12 @@ paths:
         ascending. Only the displayed mean is rounded to two decimals. Favorites,
         comments and catches do not affect rank. Each profile includes the heaviest
         catch by any angler at those locations (earliest time then lowest catch ID
-        for ties), or null. Array order gives rank. Redis caching remains planned.
+        for ties), or null. Array order gives rank. The optional Redis top-50
+        cache is disabled by default. Location and rating writes trigger best-effort
+        post-commit invalidation before the response regardless of read flags. Ranking
+        order, membership and aggregate statistics may lag until expiry or
+        invalidation. PostgreSQL verifies selected publishers, supplies current
+        identities and catches, and handles ranking when Redis is unavailable.
       x-status: implemented
       x-owner: Milos
       parameters:

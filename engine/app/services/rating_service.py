@@ -10,6 +10,7 @@ from app.extensions import db
 from app.models.interactions import Rating
 from app.models.location import FishingLocation
 from app.schemas.rating import serialize_rating
+from app.services import ranking_cache
 from app.utils.auth import get_or_404
 from app.utils.errors import ForbiddenError, NotFoundError, ValidationError
 from app.utils.pagination import paginate
@@ -68,10 +69,11 @@ def save_rating(location_id: int, user_id: int, data: dict[str, Any]) -> dict[st
         # Snapshot RETURNING before commit expires the row and another writer can change it.
         result = serialize_rating(saved)
         db.session.commit()
-        return result
     except Exception:
         db.session.rollback()
         raise
+    ranking_cache.invalidate_both_rankings()
+    return result
 
 
 def delete_rating(location_id: int, user_id: int) -> None:
@@ -88,6 +90,7 @@ def delete_rating(location_id: int, user_id: int) -> None:
     except Exception:
         db.session.rollback()
         raise
+    ranking_cache.invalidate_both_rankings()
 
 
 def rating_summaries(location_ids: list[int]) -> dict[int, tuple[float, int]]:
