@@ -21,7 +21,9 @@ Location cards (including My Favorites) and location details use `AuthorLink`
 for AUTHOR and ADMIN bylines. The [public profile](../authors/README.md) at
 `/authors/:userId` links back to browsing and reuses the same cards for
 published locations. ANGLER names and the current profile's own bylines stay
-plain text. Popular locations and Top Authors remain planned.
+plain text. The public [Rankings](../rankings/README.md) link opens
+`/rankings` with Popular Locations and Top Authors. Popular Locations reuses
+LocationCard and the same batched favorite controls in server ranking order.
 
 Put everything for this feature here: components, pages, hooks, API calls
 (`api.ts` using `services/apiClient`) and feature-only types.

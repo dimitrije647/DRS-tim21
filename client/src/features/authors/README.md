@@ -3,7 +3,9 @@
 `/authors/:userId` is a public route discovered by `App.tsx`. AUTHOR and ADMIN
 profiles are available to visitors of every role and to signed-out visitors.
 Invalid IDs are rejected locally. Missing and ineligible accounts show the
-same not-found state. Top Authors remains planned.
+same not-found state. [Top Authors](../rankings/README.md) at
+`/rankings#top-authors` links to these profiles and shares AuthorAvatar,
+including its initials fallback when a profile image is missing or fails.
 
 The page uses the shared API client to load `GET /authors/{user_id}` and
 `GET /authors/{user_id}/locations?page=1&per_page=12` under the API base URL.

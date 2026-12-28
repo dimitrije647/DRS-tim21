@@ -140,6 +140,7 @@ export function LocationsPage() {
     <main className="page locations-page">
       <nav className="locations-nav" aria-label="Main navigation">
         <Link to="/">Home</Link>
+        <Link to="/rankings">Rankings</Link>
         {access.userId && <Link to="/favorites">My Favorites</Link>}
       </nav>
 

@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
+import { AuthorAvatar } from './AuthorAvatar'
 import type { AuthorProfile } from '../../types/user'
 import { RatingSummary } from '../interactions/RatingSummary'
 
@@ -9,24 +9,12 @@ function DateLabel({ value }: { value: string }) {
   return <time dateTime={value}>{date.toLocaleDateString()}</time>
 }
 
-function Avatar({ author }: { author: AuthorProfile }) {
-  const [failed, setFailed] = useState(false)
-  const initials = [author.first_name, author.last_name].map(name => Array.from(name.trim())[0]).join('')
-  return (
-    <div className="author-avatar" aria-hidden="true">
-      {author.profile_image_url && !failed
-        ? <img alt="" src={author.profile_image_url} onError={() => setFailed(true)} />
-        : initials.toUpperCase() || '?'}
-    </div>
-  )
-}
-
 export function ProfileHeader({ author, total }: { author: AuthorProfile; total: number }) {
   const record = author.largest_catch
   return (
     <header className="author-panel">
       <div className="author-overview">
-        <Avatar author={author} />
+        <AuthorAvatar author={author} />
         <div>
           <p className="page__eyebrow">{author.role}</p>
           <h1 className="page__title">{author.first_name} {author.last_name}</h1>

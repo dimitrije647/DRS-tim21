@@ -1,0 +1,114 @@
+.rankings-page {
+  overflow-wrap: anywhere;
+}
+
+.rankings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.rankings-page > section {
+  margin-block: 2rem;
+}
+
+.rankings-page h2 {
+  width: fit-content;
+  margin: 0;
+  scroll-margin-top: 1rem;
+}
+
+.rankings-page h2:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.rankings-description {
+  color: var(--color-muted);
+  margin: .25rem 0 1rem;
+}
+
+.rankings-list {
+  padding: 0;
+  list-style: none;
+}
+
+.ranked-location {
+  position: relative;
+}
+
+.ranking-position {
+  display: inline-grid;
+  place-items: center;
+  background: var(--color-bg);
+  border: 1px solid var(--color-surface-border);
+  border-radius: 2rem;
+  color: var(--color-accent);
+  min-width: 2.75rem;
+  padding: .3rem .6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rankings-list > :first-child .ranking-position {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.ranked-location .ranking-position {
+  position: absolute;
+  top: .75rem;
+  left: .75rem;
+}
+
+.ranked-authors {
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius);
+}
+
+.ranked-author {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 18rem);
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.ranked-author + .ranked-author {
+  border-top: 1px solid var(--color-surface-border);
+}
+
+.ranked-author .author-avatar {
+  width: 3rem;
+  font-size: 1rem;
+}
+
+.ranked-author h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.ranked-author-role {
+  color: var(--color-muted);
+  font-size: .8rem;
+  letter-spacing: .08em;
+}
+
+.ranked-author-stats strong {
+  display: block;
+}
+
+@media (max-width: 760px) {
+  .ranked-author {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: .6rem;
+  }
+
+  .ranked-author-stats {
+    grid-column: 1 / -1;
+  }
+}
