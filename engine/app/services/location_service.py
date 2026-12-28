@@ -3,11 +3,13 @@
 from collections.abc import Mapping
 from decimal import Decimal
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
+from werkzeug.datastructures import MultiDict
 
 from app.extensions import db
 from app.models.enums import Difficulty, Season, TimeOfDay, WaterType
+from app.models.interactions import Favorite, Rating
 from app.models.location import MAX_TAG_LENGTH, MAX_TAGS, FishingLocation, FishSpecies
 from app.models.user import User
 from app.utils.errors import NotFoundError, ValidationError
@@ -81,6 +83,57 @@ def list_locations(args: Mapping[str, str]) -> tuple[list[FishingLocation], dict
         raise ValidationError(details=errors)
 
     return paginate(statement.order_by(*_SORTS[sort]))
+
+
+def _popular_location_query():
+    # Each join must contribute at most one row per location, even with many favorites.
+    ratings = (
+        select(
+            Rating.location_id,
+            func.round(func.avg(Rating.score), 2).label("average_rating"),
+            func.count().label("rating_count"),
+            func.sum(Rating.score - 3).label("support"),
+        )
+        .group_by(Rating.location_id)
+        .subquery()
+    )
+    favorites = (
+        select(Favorite.location_id, func.count().label("favorite_count"))
+        .group_by(Favorite.location_id)
+        .subquery()
+    )
+    favorite_count = func.coalesce(favorites.c.favorite_count, 0)
+    rating_count = func.coalesce(ratings.c.rating_count, 0).label("rating_count")
+    score = (favorite_count + func.coalesce(ratings.c.support, 0)).label("popularity_score")
+    return (
+        _location_query()
+        .outerjoin(ratings, ratings.c.location_id == FishingLocation.id)
+        .outerjoin(favorites, favorites.c.location_id == FishingLocation.id)
+        .add_columns(ratings.c.average_rating, rating_count, score)
+        .order_by(
+            score.desc(), favorite_count.desc(), rating_count.desc(),
+            FishingLocation.created_at.desc(), FishingLocation.id.desc(),
+        )
+    )
+
+
+def list_popular_locations(
+    args: MultiDict[str, str],
+) -> list[tuple[FishingLocation, tuple[float, int] | None]]:
+    limits = args.getlist("limit")
+    limit = 10
+    if limits:
+        digits = limits[0].lstrip("0")
+        if (len(limits) != 1 or not digits.isascii() or not digits.isdecimal()
+                or len(digits) > 2 or int(digits) > 50):
+            raise ValidationError(details={"limit": ["Provide one integer between 1 and 50."]})
+        limit = int(digits)
+
+    rows = db.session.execute(_popular_location_query().limit(limit))
+    return [
+        (location, (float(average), count) if count else None)
+        for location, average, count, _score in rows
+    ]
 
 
 def get_location(location_id: int) -> FishingLocation:

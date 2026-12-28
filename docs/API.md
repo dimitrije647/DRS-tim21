@@ -202,7 +202,7 @@ An admin cannot demote or delete their own account (`409`).
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/locations` | 🔓 | – | – | `?q=&water_type=&difficulty=&fish_species_id=&author_id=&tag=&sort=&page=&per_page=` | Paginated `FishingLocation` | 200, 400 |
-| GET | `/api/locations/popular` | 🔓 | – | – | `?limit=` (default 10, max 50) | `FishingLocation[]` | 200 |
+| GET | `/api/locations/popular` | 🔓 | – | – | `?limit=` (default 10, range 1–50) | `FishingLocation[]` | 200, 400 |
 | GET | `/api/locations/{location_id}` | 🔓 | – | – | – | `FishingLocation` | 200 |
 | POST | `/api/locations` | 🔐 | AUTHOR | – | `FishingLocationInput` | `FishingLocation` | 201, 400, 401, 403, 409, 500, 503 |
 | PATCH | `/api/locations/{location_id}` | 🔐 | any | owner only | partial `FishingLocationInput` | `FishingLocation` | 200, 400, 401, 403, 404, 409, 500, 503 |
@@ -247,11 +247,27 @@ up to 40 characters each, counted before normalization. The engine collapses
 whitespace, trims and lowercases tags, drops blanks and duplicates in first-seen
 order, and also enforces the length limit after normalization.
 
-The public list and detail `GET` endpoints are implemented. The popular-locations endpoint remains planned.
+The public list, detail and popular location `GET` endpoints are implemented.
 
 Sort fields currently supported by the list endpoint: `-created_at` (default, newest first),
 `created_at` (oldest first), `name` (ascending), and `-name` (descending).
-Rating-based sorting, filtering and popular-location ranking remain planned.
+Rating-based sorting and filtering on the general list remain planned.
+
+`GET /api/locations/popular` returns the same ranking for anonymous and authenticated
+callers. Supply at most one `limit` of 1–50 in ASCII decimal digits (default 10).
+Blank, repeated, malformed or out-of-range values return 400 `VALIDATION_ERROR`
+with `details.limit`. Other query parameters are ignored. The 200 response contains
+full `FishingLocation` objects in `data`, without pagination metadata, scores or
+favorite counts. An empty database returns `{"data":[]}`.
+
+The assignment requires caching popular locations and leaves the formula open.
+Redis caching is planned. PostgreSQL currently ranks all locations before applying
+the limit. Our chosen score is `favorite_count + SUM(rating_score - 3)`, using
+integer contributions and zero for missing interactions. A favorite adds one point.
+Ratings from 1 through 5 contribute −2, −1, 0, +1 and +2 respectively. Comments
+and catches have no effect. Negative scores are valid, and locations without
+interactions remain eligible with zero points. Sort by score, favorite count,
+rating count, creation time and location ID, all descending.
 
 Full location responses include `rating_count` and `average_rating`. The engine
 computes both from stored ratings, rounding the numeric mean to two decimal places.
@@ -371,14 +387,30 @@ the user. Ownership fields in the query or body have no effect.
 
 | Method | Path | Auth | Role | Own | Request | Response | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/authors/top` | 🔓 | – | – | `?limit=` (default 10, max 50) | `AuthorProfile[]` | 200 |
+| GET | `/api/authors/top` | 🔓 | – | – | `?limit=` (default 10, range 1–50) | `AuthorProfile[]` | 200, 400 |
 | GET | `/api/authors/{user_id}` | 🔓 | – | – | – | `AuthorProfile` | 200, 404 |
 | GET | `/api/authors/{user_id}/locations` | 🔓 | – | – | `?page=&per_page=` | Paginated `FishingLocation` | 200, 400, 404 |
 
-The profile and published locations endpoints are implemented and public.
-`/api/authors/top` is still planned. Both implemented endpoints return 404 for
+All three endpoints are implemented and public. The profile and published
+locations endpoints return 404 for
 missing users, roles other than AUTHOR or ADMIN, and IDs outside the positive
 32-bit integer range. An eligible account needs no publications to have a profile.
+
+`GET /api/authors/top` returns the same ordered `AuthorProfile` array in `data`
+for all callers. Positions follow array order. There is no pagination metadata.
+An empty leaderboard returns 200 with `{"data":[]}`. Supply at most one `limit`
+using ASCII decimal digits (1–50, default 10, leading zeros accepted). Blank,
+repeated, malformed or out-of-range values return 400 `VALIDATION_ERROR` with
+`details.limit`. Other query parameters are ignored.
+
+The assignment calls for the five highest-rated authors in administrative reports.
+For the public ranking, the project includes AUTHOR and ADMIN accounts with at
+least one current publication. Rank by the unrounded all-time mean of individual
+ratings across those publications, highest first, with unrated publishers last.
+Break ties by more ratings, then more distinct publications, then lower user ID.
+Only the displayed mean is rounded to two decimals. Favorites, comments and
+catches do not affect rank. Each entry includes the same `largest_catch` as the
+profile below. Redis caching remains planned.
 
 The profile returns a flat `data` object. All ten fields are present. The public
 identity fields are `id`, `first_name`, `last_name`, `role` and nullable

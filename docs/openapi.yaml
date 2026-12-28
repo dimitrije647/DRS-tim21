@@ -398,7 +398,7 @@ paths:
     get:
       tags: [Locations]
       operationId: listLocations
-      description: Includes unrated locations. Rating-based filtering, sorting and popularity ranking remain planned.
+      description: Includes unrated locations. Rating-based filtering and sorting on this list remain planned.
       x-status: implemented
       x-owner: Milos
       parameters:
@@ -443,14 +443,26 @@ paths:
     get:
       tags: [Locations]
       operationId: listPopularLocations
-      summary: Most popular locations (cached in Redis)
-      x-status: planned
+      summary: List popular locations
+      security: []
+      description: |
+        Public, identical for all callers. Supply limit once as ASCII decimal digits
+        from 1 to 50 (default 10). Blank, repeated, malformed or out-of-range values
+        return 400 VALIDATION_ERROR with details.limit. Other parameters are ignored.
+        The assignment requires caching and leaves the ranking formula open.
+        Redis caching remains planned. Our PostgreSQL ranking uses the integer score
+        favorite_count + SUM(rating_score - 3), with missing contributions treated
+        as zero. Negative scores and locations without interactions are eligible.
+        Comments and catches do not count. Order by score, favorite count, rating
+        count, creation time and location ID, all descending, before applying limit.
+        No pagination metadata, scores or favorite counts are returned.
+      x-status: implemented
       x-owner: Milos
       parameters:
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Popular locations
+          description: Ranked locations, with an empty data array when no locations exist.
           content:
             application/json:
               schema:
@@ -460,6 +472,7 @@ paths:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/FishingLocation" }
+        "400": { $ref: "#/components/responses/ValidationError" }
   /api/locations/{location_id}:
     parameters:
       - $ref: "#/components/parameters/LocationId"
@@ -831,14 +844,27 @@ paths:
     get:
       tags: [Authors]
       operationId: listTopAuthors
-      summary: Top authors (cached in Redis)
-      x-status: planned
+      summary: List top authors
+      security: []
+      description: |
+        Public, identical for all callers. Supply limit at most once using ASCII
+        decimal digits (1–50, default 10, leading zeros accepted). Blank, repeated,
+        malformed or out-of-range values return 400 VALIDATION_ERROR with details.limit.
+        Other parameters are ignored. Include AUTHOR and ADMIN accounts with at
+        least one current publication. Order by the unrounded all-time mean of
+        individual ratings across those locations descending, unrated last, then
+        rating count descending, distinct location count descending and user ID
+        ascending. Only the displayed mean is rounded to two decimals. Favorites,
+        comments and catches do not affect rank. Each profile includes the heaviest
+        catch by any angler at those locations (earliest time then lowest catch ID
+        for ties), or null. Array order gives rank. Redis caching remains planned.
+      x-status: implemented
       x-owner: Milos
       parameters:
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Top authors
+          description: Ranked profiles without pagination metadata. Empty data array if no publishers qualify.
           content:
             application/json:
               schema:
@@ -848,6 +874,7 @@ paths:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/AuthorProfile" }
+        "400": { $ref: "#/components/responses/ValidationError" }
   /api/authors/{user_id}:
     parameters:
       - $ref: "#/components/parameters/UserId"

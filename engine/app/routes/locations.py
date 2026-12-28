@@ -36,6 +36,12 @@ def list_locations():
     )
 
 
+@bp.get("/popular")
+def list_popular_locations():
+    ranked = location_service.list_popular_locations(request.args)
+    return success_response([serialize_location(location, summary) for location, summary in ranked])
+
+
 @bp.get("/<int:location_id>")
 def get_location(location_id: int):
     location = location_service.get_location(location_id)
