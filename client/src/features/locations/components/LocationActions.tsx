@@ -32,8 +32,9 @@ export function LocationActions({ location, isCurrent }: Props) {
   const [error, setError] = useState('')
 
   useLayoutEffect(() => {
-    if (error) cancel.current?.focus()
-  }, [error])
+    if (deleting) dialog.current?.querySelector('h2')?.focus()
+    else if (error) cancel.current?.focus()
+  }, [deleting, error])
 
   async function confirmDelete() {
     if (pending.current || !dialog.current?.open || !isCurrent()) return
@@ -41,7 +42,7 @@ export function LocationActions({ location, isCurrent }: Props) {
     setDeleting(true)
     try {
       await deleteLocation(location.id)
-      if (dialog.current && isCurrent()) navigate('/locations', { replace: true })
+      if (dialog.current && isCurrent()) navigate('/locations', { replace: true, state: { locationDeleted: true } })
     } catch (failure) {
       if (!dialog.current || !isCurrent()) return
       pending.current = false
@@ -63,7 +64,7 @@ export function LocationActions({ location, isCurrent }: Props) {
         }} onCancel={event => {
           if (pending.current) event.preventDefault()
         }}>
-        <h2 id="delete-title">Delete location?</h2>
+        <h2 id="delete-title" tabIndex={deleting ? -1 : undefined}>Delete location?</h2>
         <p id="delete-description">Deleting <strong>{location.name}</strong> is permanent and cannot be undone.</p>
         {error && <p role="alert">{error}</p>}
         <div className="location-management" aria-live="polite">

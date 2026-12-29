@@ -15,6 +15,21 @@ retry states. Switching authors cancels both requests. Changing the URL's
 newest-first ordering and the current total. If the page disappears, the
 last available page replaces the invalid history entry.
 
+Both requests validate successful responses before rendering. The profile must
+match the requested author and contain a valid public identity, rating summary
+and nullable catch. Publications must belong to that author, have distinct IDs
+and fit the requested page size. The page and size must match the request and
+the page count must agree with the total. The collection and count queries
+can observe different committed states, so the total may imply a different
+number of rows than the server returned. Invalid data shows a retry action for
+the affected section. HTTP 404 on the profile still shows Author not found.
+An author with no locations can have an empty publications list.
+
+Shared response checks preserve name text. Historical user and species names
+must be strings without applying new-entry rules. Location names must contain
+text after Python-style whitespace removal. Timestamps require a valid ISO
+datetime with a timezone and support up to six fractional digits.
+
 The profile uses the public registration date and `RatingSummary` for all
 individual ratings received across the author's locations. The largest catch
 is the heaviest catch by any angler at those locations. The public `RecordCatch`

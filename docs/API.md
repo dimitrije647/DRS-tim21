@@ -139,7 +139,7 @@ Column legend for the tables below: **Auth** – 🔓 public, 🔐 token require
   "error": { "code": "DEPENDENCY_UNAVAILABLE", "message": "Redis is unreachable" } }
 ```
 
-## 3. Planned endpoints
+## 3. Endpoint contracts
 
 Schemas (`User`, `FishingLocation`, …) are defined in `openapi.yaml` and mirrored in
 `client/src/types/`. "Paginated X" means `{ data: X[], meta }`. Every 🔐 endpoint can also
@@ -198,6 +198,8 @@ An admin cannot demote or delete their own account (`409`).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/fish-species` | 🔓 | – | – | – | `FishSpecies[]` (sorted by name) | 200 |
 | POST | `/api/fish-species` | 🔐 | ADMIN | – | `FishSpeciesInput` | `FishSpecies` | 201, 400, 403, 409 |
+
+Public retrieval is implemented. Administrative creation remains planned.
 
 ### Fishing locations — Milos
 
@@ -403,9 +405,9 @@ the user. Ownership fields in the query or body have no effect.
   Missing, invalid, expired or revoked tokens return 401. An unavailable token
   blocklist returns 503.
 - Deleting a user or location cascades to its favorites. Removing a favorite
-  only deletes that pair. When popularity caching is implemented, invalidate
-  `locations:popular` after commits that change membership, including cascades
-  in user and location deletion paths (see [Redis](REDIS.md)).
+  only deletes that pair. Committed membership changes invalidate Popular
+  Locations through the [ranking invalidation helpers](REDIS.md#ranking-invalidation).
+  Future user deletion paths must also account for cascaded favorites.
 
 ### Public author profiles — Milos
 

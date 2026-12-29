@@ -1,4 +1,7 @@
 import { version as reactVersion } from 'react'
+import { Link } from 'react-router'
+import { useLocationAccess } from '../features/locations/hooks/useLocationAccess'
+import '../features/locations/locations.css'
 import { StatusCard } from '../components/StatusCard'
 import { useHealthChecks } from '../hooks/useHealthChecks'
 import { useSocketStatus } from '../hooks/useSocketStatus'
@@ -6,6 +9,7 @@ import { env } from '../services/env'
 import type { ServiceStatus } from '../types/status'
 
 export function StatusPage() {
+  const { userId } = useLocationAccess()
   const { statuses, refresh } = useHealthChecks()
   const socketStatus = useSocketStatus()
 
@@ -48,6 +52,14 @@ export function StatusPage() {
           A distributed platform for sharing fishing locations, experiences and catches.
         </p>
       </header>
+
+      <nav className="locations-nav" aria-label="Main navigation">
+        <Link to="/locations">Locations</Link>
+        <Link to="/rankings">Rankings</Link>
+        <Link to="/catches/records">Record catches</Link>
+        {userId && <Link to="/favorites">My Favorites</Link>}
+        {userId && <Link to="/catches">My Catch Diary</Link>}
+      </nav>
 
       <section className="summary" aria-label="System summary">
         <span className={`summary__indicator summary__indicator--${summaryState}`} aria-hidden="true" />

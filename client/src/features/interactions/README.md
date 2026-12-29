@@ -74,9 +74,10 @@ dismissal.
 The dialog posts to `/locations/{id}/comments`, sends only changed fields to
 `PATCH /comments/{id}`, and confirms permanent removal before `DELETE /comments/{id}`.
 Title and content must contain text after trimming. There is no title length cap.
-Content allows 2,000 Unicode code points. New image references must be HTTP(S)
-URLs up to 500 characters. Blank clears the reference with `null`. Actual image
-upload remains planned. Images that fail to load have text fallbacks.
+Content allows 2,000 Unicode code points. The [shared location image rules](../locations/README.md)
+apply to new and replaced image references. Blank clears the reference with
+`null`. Unchanged legacy references stay out of PATCH. Rendering still uses
+the HTTP(S) check and a text fallback when an image cannot load.
 
 Writes are never retried automatically. A successful write invalidates public data
 for that location even after logout or account replacement. A current-session POST

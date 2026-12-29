@@ -8,8 +8,9 @@ import { getPopularLocations, useRanking } from './api'
 
 export function PopularLocations({ refresh, successId }: { refresh: number; successId: number }) {
   // The initial successId is part of the first request key. Only a new success changes it.
-  const { heading, items, pending, error, retry } = useRanking(getPopularLocations, refresh, successId)
-  const favorites = useFavoriteStatuses(items?.map(location => location.id) ?? [])
+  const { heading, items, pending, error, retry, settledRefresh } = useRanking(getPopularLocations, refresh, successId)
+  // Wait for the visible IDs before rechecking membership, including unchanged lists.
+  const favorites = useFavoriteStatuses(items?.map(location => location.id) ?? [], settledRefresh)
 
   return (
     <section aria-labelledby="popular-locations">

@@ -1,5 +1,8 @@
 import { ApiRequestError, getErrorMessage, getFieldErrors } from '../../services/apiClient'
 import type { Comment, CommentInput, CommentPatch } from '../../types/location'
+import { stripWhitespace as normalize, validateImageUrl } from '../../utils/imageUrl'
+
+export { normalize }
 
 export type Draft = Record<keyof CommentInput, string>
 export type Issues = Partial<Draft> & { summary?: string }
@@ -8,31 +11,18 @@ export function isImageUrl(value: string) {
   return URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol)
 }
 
-// Python str.strip also removes the four ASCII information separators.
-export function normalize(value: string) {
-  const space = (char: string) => /\p{White_Space}/u.test(char) || (char >= '\u001c' && char <= '\u001f')
-  let start = 0
-  let end = value.length
-  while (start < end && space(value[start])) start++
-  while (end > start && space(value[end - 1])) end--
-  return value.slice(start, end)
-}
-
 export function validate(draft: Draft, original?: Comment) {
   const title = normalize(draft.title)
   const content = normalize(draft.content)
-  const image_url = normalize(draft.image_url) || null
+  const { value: image_url, error: imageError } = validateImageUrl(draft.image_url, original?.image_url)
   const input = { title, content, image_url }
   const changes: CommentPatch = {}
   const issues: Issues = {}
   if (!title) issues.title = 'Enter a title.'
   if (!content) issues.content = 'Enter a comment.'
   if ([...content].length > 2000) issues.content = 'Use at most 2,000 characters.'
-  if (image_url && [...image_url].length > 500) issues.image_url = 'Use at most 500 characters.'
-  else if (image_url && image_url !== original?.image_url && !isImageUrl(image_url)) {
-    issues.image_url = 'Enter an HTTP or HTTPS image URL.'
-  }
-  for (const field of ['title', 'content', 'image_url'] as const) {
+  if (imageError) issues.image_url = imageError
+  for (const field of ['title', 'content'] as const) {
     const value = input[field]
     if (value && (value.includes('\0') || /[\uD800-\uDFFF]/u.test(value))) {
       issues[field] = 'Enter valid text without null characters.'

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router'
 
 import { EmptyState } from '../../../components/EmptyState'
 import { ErrorState } from '../../../components/ErrorState'
@@ -39,6 +39,13 @@ const SORT_OPTIONS: { value: LocationSort; label: string }[] = [
 ]
 
 export function LocationsPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { state } = useLocation()
+  const navigation = useNavigationType()
+  useEffect(() => {
+    if (navigation === 'REPLACE' && state?.locationDeleted) heading.current?.focus()
+  }, [navigation, state])
+
   const [draft, setDraft] = useState<FilterValues>(emptyFilters)
   const [filters, setFilters] = useState<FilterValues>(emptyFilters)
   const [sort, setSort] = useState<LocationSort>('-created_at')
@@ -146,7 +153,7 @@ export function LocationsPage() {
 
       <header className="locations-header">
         <p className="page__eyebrow">Explore the waters</p>
-        <h1 className="page__title">Fishing locations</h1>
+        <h1 ref={heading} tabIndex={-1} className="page__title">Fishing locations</h1>
         <p className="page__subtitle">Find a place for your next fishing trip.</p>
         {access.canCreate && (
           <Link className="location-create-action" to="/locations/create">Create Location</Link>

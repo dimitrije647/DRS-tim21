@@ -66,7 +66,8 @@ not defined in this repository.
 | `auth/` | Luka | registration, login, logout, token handling |
 | `users/` | Luka | own profile, profile image, author verification request |
 | `admin/` | Luka | user administration, verification review |
-| `locations/` | Milos | list, map, details, create/edit, popular, author profiles |
+| `locations/` | Milos | list, details, create/edit/delete, public catch preview, planned map |
+| `authors/`, `rankings/` | Milos | public author profiles, Popular Locations and Top Authors |
 | `interactions/` | Milos | ratings, comments, favorites |
 | `catches/` | Dusan | catch diary, record catches, following |
 | `notifications/` | Dusan | real-time notification handling and display |

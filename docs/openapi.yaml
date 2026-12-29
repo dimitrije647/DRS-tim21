@@ -352,7 +352,7 @@ paths:
     get:
       tags: [Fish species]
       operationId: listFishSpecies
-      x-status: planned
+      x-status: implemented
       x-owner: Milos
       responses:
         "200":

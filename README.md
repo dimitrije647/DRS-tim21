@@ -5,11 +5,32 @@ Team project for **Distributed Computer Systems (DRS) 2026/2027**.
 
 **Team:** Luka, Milos, Dusan, Dimitrije
 
-> **Status:** initial project foundation. Infrastructure, health checks, a system
-> status page, the shared `User` / `FishingLocation` / `FishSpecies` models, shared
-> backend and frontend interfaces, development seed data and the API/WebSocket
-> contracts are in place. Business features are implemented by each team member
-> (see [docs/TEAM.md](docs/TEAM.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
+## Explore the application
+
+The home page combines system status with links to `/locations`, `/rankings`
+and `/catches/records`. A valid development session also shows My Favorites
+(`/favorites`) and My Catch Diary (`/catches`). Shared login UI is still pending.
+See [team responsibilities](docs/TEAM.md) and [integration dependencies](docs/DEPENDENCIES.md).
+
+- Browse and filter locations using the public fish species list. Authors can
+  create locations and owners can edit or delete them. Location details show
+  public ratings and comments. Signed-in visitors can rate, post comments,
+  manage their own comments and save favorites, subject to server permissions.
+- Details show the three newest catches and the server-selected location record.
+  Open `/catches/locations/:locationId` for the paginated public list.
+- Author links open `/authors/:userId`. Rankings show Popular Locations and
+  Top Authors. Refresh rankings also rechecks signed-in favorite membership
+  for the displayed locations, even when their IDs stay the same.
+- New location and comment images use absolute HTTP(S) references up to 500
+  Unicode characters after trimming. No binary upload is available. Unchanged
+  legacy references are omitted from edits. See [image rules](client/src/features/locations/README.md).
+
+Redis caching and post-commit invalidation are implemented for both rankings.
+Development currently uses the defaults `POPULAR_LOCATIONS_CACHE_ENABLED=false`
+and `TOP_AUTHORS_CACHE_ENABLED=false`. The settings `POPULAR_LOCATIONS_CACHE_TTL_SECONDS`
+and `TOP_AUTHORS_CACHE_TTL_SECONDS` default to 600 seconds. For the final cache demonstration, enable
+both flags after following the [controlled activation procedure](docs/REDIS.md#controlled-development-activation)
+and verify cache hits and invalidation. Public rankings also work with caching off.
 
 ## Technology stack
 

@@ -133,13 +133,13 @@ export function useFavorites() {
 
 type Batch = { key: string; version: number; values?: Record<string, boolean>; error?: unknown }
 
-export function useFavoriteStatuses(ids: number[]) {
+export function useFavoriteStatuses(ids: number[], refresh = 0) {
   const favorites = useFavorites()
   const [batch, setBatch] = useState<Batch>()
   const [retry, setRetry] = useState(0)
   const csv = ids.join(',')
   const sessionId = favorites.access.sessionId
-  const key = JSON.stringify([favorites.epoch, sessionId, csv, retry, favorites.recheck])
+  const key = JSON.stringify([favorites.epoch, sessionId, csv, retry, favorites.recheck, refresh])
 
   useEffect(() => {
     if (!sessionId || !csv) return

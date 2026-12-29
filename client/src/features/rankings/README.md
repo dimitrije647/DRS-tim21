@@ -10,6 +10,10 @@ The fixed limit is ten per section. Array order determines every position.
 The browser cannot derive popularity from public fields or distinguish author
 averages that round to the same value. Never sort or filter these results locally.
 
+Rankings share the author page's response checks. Zero ratings require a null
+average. A positive safe integer count requires a finite average from 1 to 5.
+Top Authors also requires at least one publication.
+
 The API module checks the envelope, unique IDs, public identities, ratings and
 nested fields before accepting a list. Invalid responses fail the whole affected
 section. A valid empty array has its own empty state. Retry affects one section.

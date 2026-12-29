@@ -11,6 +11,18 @@ switch, token refresh or logout cannot change the identity of a submitted write.
 The engine verifies the token and permissions. Location editors and deletion
 dialogs ignore late results when the exact submitting token is no longer active.
 
+Location and comment forms share `src/utils/imageUrl.ts`. New image references
+must be absolute HTTP(S) URLs of at most 500 Unicode code points after trimming
+Python whitespace. The forms check the raw authority, explicit ports (1–65535),
+DNS labels, canonical IP literals and percent escapes before accepting a URL.
+They reject credentials, backslashes, embedded whitespace and controls. The
+one-row text areas preserve pasted line breaks for validation.
+
+The forms compare the original draft before trimming. Unchanged legacy values
+stay out of PATCH. Clearing sends null, and replacements retain the trimmed
+text. Browser and Python IDNA processing can disagree on internationalized
+hosts, including some Punycode labels. Backend field errors remain authoritative.
+
 Signed-in visitors can open My Favorites at `/favorites` from the listing and
 details navigation. The interactions feature owns the route, favorite controls
 and batch membership lookup. The public grid and personal collection share

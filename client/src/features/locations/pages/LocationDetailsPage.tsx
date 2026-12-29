@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import type { FishingLocation } from '../../../types/location'
 import { AuthorLink } from '../../authors/AuthorLink'
 import { LocationLoader } from '../components/LocationLoader'
+import { CatchPreview } from '../components/CatchPreview'
 import { LocationActions } from '../components/LocationActions'
 import { parseLocationId } from '../locationId'
 import { useLocationAccess } from '../hooks/useLocationAccess'
@@ -98,6 +99,7 @@ function LocationDetails({ location }: { location: FishingLocation }) {
           </section>
         )}
 
+        <CatchPreview id={location.id} signedIn={!!access.userId} />
         <RatingSection location={location} access={access} />
         <CommentSection locationId={location.id} access={access} />
 

@@ -3,6 +3,7 @@ import {
   type FishingLocation, type FishingLocationInput, type FishSpecies,
 } from '../../types/location'
 import type { ValidationErrorDetails } from '../../types/api'
+import { validateImageUrl } from '../../utils/imageUrl'
 
 export type LocationDraft = {
   [K in keyof FishingLocationInput]-?: K extends 'fish_species_ids' ? number[] : string
@@ -38,6 +39,8 @@ export function toLocationDraft(location: FishingLocation): LocationDraft {
 // Compare only the validated writable keys. Omitted fields stay untouched on PATCH.
 export function changedFields(input: FishingLocationInput, location: FishingLocation) {
   const { fish_species_ids, tags, ...fields } = input
+  // A stored empty string and null both open as an empty image field.
+  if (location.image_url === '' && fields.image_url === null) delete fields.image_url
   const changes: Partial<FishingLocationInput> = Object.fromEntries(
     Object.entries(fields).filter(([key, value]) => location[key as keyof typeof fields] !== value),
   )
@@ -95,12 +98,8 @@ export function validateLocation(draft: LocationDraft, species: FishSpecies[], i
   const description = text('description') || null
   const equipment_and_bait = text('equipment_and_bait') || null
   const fishing_technique = text('fishing_technique', 200) || null
-  const image_url = text('image_url', 500) || null
-  // UI restriction only. The engine stores arbitrary valid text up to 500 characters.
-  if (image_url && image_url !== initial?.image_url && !errors.image_url) {
-    if (!URL.canParse(image_url) || !['http:', 'https:'].includes(new URL(image_url).protocol))
-      errors.image_url = ['Enter a valid HTTP or HTTPS image URL.']
-  }
+  const image = validateImageUrl(draft.image_url, initial?.image_url || null)
+  if (image.error) errors.image_url = [image.error]
 
   const fish_species_ids = [...new Set(draft.fish_species_ids)]
   const available = new Set(species.map(item => item.id))
@@ -121,6 +120,6 @@ export function validateLocation(draft: LocationDraft, species: FishSpecies[], i
   return { input: {
     name, description, latitude, longitude, water_type, fish_species_ids, recommended_season,
     recommended_time_of_day, recommended_duration_hours, difficulty, recommended_anglers,
-    equipment_and_bait, fishing_technique, image_url, tags,
+    equipment_and_bait, fishing_technique, image_url: image.value, tags,
   } }
 }

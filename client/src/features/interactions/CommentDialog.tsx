@@ -37,6 +37,10 @@ export function CommentDialog({ locationId, action, isCurrent, onClose }: Props)
   }, [])
 
   useLayoutEffect(() => {
+    if (deleting && pending) dialog.current?.querySelector('h2')?.focus()
+  }, [deleting, pending])
+
+  useLayoutEffect(() => {
     if (focusError.current) {
       focusError.current = false
       dialog.current?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled, [role="alert"]')?.focus()
@@ -106,7 +110,9 @@ export function CommentDialog({ locationId, action, isCurrent, onClose }: Props)
         event.preventDefault()
         if (!submitting.current) onClose()
       }}>
-      <h2 id="comment-action">{deleting ? 'Delete comment?' : comment ? 'Edit comment' : 'Write a comment'}</h2>
+      <h2 id="comment-action" tabIndex={deleting && pending ? -1 : undefined}>
+        {deleting ? 'Delete comment?' : comment ? 'Edit comment' : 'Write a comment'}
+      </h2>
       <form noValidate onSubmit={submit} aria-busy={pending}>
         {deleting ? (
           <p id="comment-warning">Permanently delete <strong>{comment.title}</strong>? This cannot be undone.</p>
@@ -121,7 +127,7 @@ export function CommentDialog({ locationId, action, isCurrent, onClose }: Props)
               <small>{count} / 2000</small>
             </span>
             <label htmlFor="comment-image_url">Catch image URL (optional)</label>
-            <input {...field('image_url')} type="url" placeholder="https://…" />
+            <textarea {...field('image_url')} rows={1} inputMode="url" placeholder="https://…" />
             <span id="comment-image_url-hint">{issues.image_url}</span>
           </fieldset>
         )}

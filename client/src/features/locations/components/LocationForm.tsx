@@ -112,8 +112,10 @@ export function LocationForm({ species, initialValues = emptyLocation, cancelTo,
               {value[0] + value.slice(1).toLowerCase().replaceAll('_', ' ')}
             </option>)}
           </select>
+        ) : kind === 'url' ? (
+          <textarea {...props} rows={1} inputMode="url" />
         ) : kind === 'textarea' ? <textarea {...props} rows={3} /> : (
-          <input {...props} type={kind === 'url' ? 'url' : 'text'} inputMode={kind} />
+          <input {...props} type="text" inputMode={kind} />
         )}
         {feedback(key)}
       </div>
@@ -132,8 +134,9 @@ export function LocationForm({ species, initialValues = emptyLocation, cancelTo,
         <legend>Coordinates and water type</legend>
         <p>Use up to six decimal places for coordinates.</p>
         <div className="location-form__grid">
-          {field('latitude', 'Latitude (−90 to 90)', 'decimal')}
-          {field('longitude', 'Longitude (−180 to 180)', 'decimal')}
+          {/* Some mobile decimal keyboards omit the minus sign. */}
+          {field('latitude', 'Latitude (−90 to 90)')}
+          {field('longitude', 'Longitude (−180 to 180)')}
         </div>
         {field('water_type', 'Water type', WATER_TYPES)}
       </fieldset>
