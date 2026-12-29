@@ -1,5 +1,7 @@
 """Author-only location creation through the HTTP API."""
 
+from unittest.mock import patch
+
 import pytest
 from sqlalchemy import select
 
@@ -58,6 +60,16 @@ def test_create_and_reload_location(client, database, payload, headers, author_u
         assert created[field] == payload[field]
     database.session.remove()
     assert client.get(f"/api/locations/{created['id']}").get_json()["data"] == created
+
+
+def test_invalid_image_has_no_side_effects(client, database, headers, payload):
+    with patch("app.services.ranking_cache.invalidate_both_rankings") as invalidate:
+        response = client.post("/api/locations", headers=headers, json=payload | {"image_url": "/old.jpg"})
+    assert response.status_code == 400
+    assert response.json["error"]["code"] == "VALIDATION_ERROR"
+    assert set(response.json["error"]["details"]) == {"image_url"}
+    invalidate.assert_not_called()
+    assert_no_location(database)
 
 
 def test_owner_from_token_only(client, headers, author_user, admin_user, payload):

@@ -7,6 +7,7 @@ from decimal import Decimal
 from queue import Queue
 from threading import Event
 from time import monotonic, sleep
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import event, select, text
@@ -20,7 +21,7 @@ from app.utils.time import utc_now
 from tests.conftest import requires_postgres
 
 pytestmark = requires_postgres
-BODY = {"title": "Dawn", "content": "Carp", "image_url": "/catch.jpg"}
+BODY = {"title": "Dawn", "content": "Carp", "image_url": "https://example.org/catch.jpg"}
 SPOOF = {"id": 999, "user_id": 999, "location_id": 999, "created_at": "x", "updated_at": "x"}
 
 
@@ -172,7 +173,7 @@ def test_invalid_input(client, url, headers, path, saved, method):
         if field == "content":
             invalid.append("a" * 2001)
         if field == "image_url":
-            invalid.append("x" * 501)
+            invalid.extend(["https://example.org/".ljust(501, "x"), "https://user@host/photo"])
         for value in invalid:
             body = {**BODY, "title": "Changed", field: value}
             response = client.open(target, method=method, headers=headers, json=body)
@@ -181,8 +182,30 @@ def test_invalid_input(client, url, headers, path, saved, method):
     assert client.get(url).json["data"] == [saved]
 
 
+def test_invalid_image_does_not_publish(client, url, headers):
+    with patch("app.services.comment_service.publish_comment") as publish:
+        response = client.post(url, headers=headers, json=BODY | {"image_url": "data:image/png,abc"})
+    assert response.status_code == 400
+    assert response.json["error"]["code"] == "VALIDATION_ERROR"
+    assert set(response.json["error"]["details"]) == {"image_url"}
+    publish.assert_not_called()
+    assert client.get(url).json["data"] == []
+
+
+def test_legacy_image_replacement(client, url, path, saved, headers):
+    db.session.get(Comment, saved["id"]).image_url = "/legacy.jpg"
+    db.session.commit()
+    response = client.patch(path, headers=headers, json={"content": "Updated"})
+    assert response.status_code == 200
+    assert response.json["data"]["image_url"] == "/legacy.jpg"
+    image = "https://example.org/a%20b?x=1#view"
+    for value, expected in [(image, image), ("  ", None)]:
+        assert client.patch(path, headers=headers, json={"image_url": value}).status_code == 200
+        assert client.get(url).json["data"][0]["image_url"] == expected
+
+
 def test_limits(client, url, headers):
-    body = {"title": "a" * 2001, "content": "b" * 2000, "image_url": "/" + "x" * 499}
+    body = {"title": "a" * 2001, "content": "b" * 2000, "image_url": "https://example.org/".ljust(500, "x")}
     response = client.post(url, headers=headers, json={k: f" {v} " for k, v in body.items()})
     assert response.status_code == 201
     assert body.items() <= response.json["data"].items()

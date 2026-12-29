@@ -5,6 +5,7 @@ from typing import Any
 from app.models.interactions import Comment
 from app.schemas.user import serialize_public_user
 from app.utils.errors import ValidationError
+from app.utils.image_url import parse_image_url
 from app.utils.time import to_iso
 from app.utils.validation import REQUIRED_MESSAGE
 
@@ -12,17 +13,14 @@ from app.utils.validation import REQUIRED_MESSAGE
 def validate_comment(data: dict[str, Any], *, partial: bool = False) -> dict:
     values = {}
     errors = {}
-    for field, limit in (("title", None), ("content", 2000), ("image_url", 500)):
+    for field, limit in (("title", None), ("content", 2000)):
         if partial and field not in data:
             continue
         value = data.get(field)
         if isinstance(value, str):
             value = value.strip()
         if value is None or value == "":
-            if field == "image_url":
-                values[field] = None
-            else:
-                errors[field] = [REQUIRED_MESSAGE]
+            errors[field] = [REQUIRED_MESSAGE]
         elif not isinstance(value, str) or "\x00" in value:
             errors[field] = ["Must be a valid string."]
         elif limit and len(value) > limit:
@@ -34,6 +32,11 @@ def validate_comment(data: dict[str, Any], *, partial: bool = False) -> dict:
                 errors[field] = ["Must be a valid string."]
             else:
                 values[field] = value
+    if not partial or "image_url" in data:
+        try:
+            values["image_url"] = parse_image_url(data.get("image_url"))
+        except ValueError as exc:
+            errors["image_url"] = [str(exc)]
     if errors:
         raise ValidationError(details=errors)
     return values

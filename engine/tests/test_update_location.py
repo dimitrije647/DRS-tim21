@@ -1,6 +1,7 @@
 """Owner-only partial updates and persistence."""
 
 from datetime import datetime
+from unittest.mock import patch
 
 import pytest
 
@@ -51,6 +52,24 @@ def test_update_multiple_fields(client, database, url, headers):
     result = reload_location(client, database, url)
     assert result == response.get_json()["data"]
     assert {key: result[key] for key in changes} == changes | {"tags": ["fly fishing", "boat"]}
+
+
+def test_legacy_image_replacement(client, database, location, url, headers):
+    location.image_url = "/legacy.jpg"
+    database.session.commit()
+    response = client.patch(url, headers=headers, json={"name": "Updated"})
+    assert response.status_code == 200
+    assert response.json["data"]["image_url"] == "/legacy.jpg"
+    with patch("app.services.ranking_cache.invalidate_both_rankings") as invalidate:
+        rejected = client.patch(url, headers=headers, json={"name": "Rejected", "image_url": "/legacy.jpg"})
+    assert rejected.status_code == 400
+    assert set(rejected.json["error"]["details"]) == {"image_url"}
+    invalidate.assert_not_called()
+    assert reload_location(client, database, url) == response.json["data"]
+    image = "http://example.org:8080/a%20b.jpg?q=1#view"
+    for value, expected in [(f" {image} ", image), ("  ", None)]:
+        assert client.patch(url, headers=headers, json={"image_url": value}).status_code == 200
+        assert reload_location(client, database, url)["image_url"] == expected
 
 
 def test_clear_nullable_fields(client, database, make_location, author_user, headers):

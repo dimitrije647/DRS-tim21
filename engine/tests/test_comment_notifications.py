@@ -6,7 +6,7 @@ import smtplib
 import subprocess
 import sys
 import time
-from unittest.mock import MagicMock, Mock
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -158,10 +158,10 @@ def test_original_event_and_recipient(client, snapshot, headers, publish, task, 
 def smtp(app, monkeypatch):
     app.config.update(MAIL_BACKEND="smtp", MAIL_SERVER="smtp.invalid", MAIL_PORT=587,
                       MAIL_USERNAME="", MAIL_PASSWORD="", MAIL_DEFAULT_SENDER="test@example.invalid")
-    server = Mock()
-    transport = MagicMock()
-    transport.return_value.__enter__.return_value = server
-    monkeypatch.setattr(smtplib, "SMTP", transport)
+    server = Mock(spec=smtplib.SMTP)
+    server.send_message.return_value = {}
+    server.docmd.return_value = (221, b"Bye")
+    monkeypatch.setattr(smtplib, "SMTP", Mock(return_value=server))
     return server
 
 
@@ -171,12 +171,17 @@ def test_eager_delivery_and_session_cleanup(client, url, headers, smtp, author_u
 
     def record(message, **kwargs):
         transactions.append(db.session().in_transaction())
+        return {}
 
     smtp.send_message.side_effect = record
     response = client.post(url, headers=headers, json=BODY)
     assert response.status_code == 201
+    smtplib.SMTP.assert_called_once_with("smtp.invalid", 587, timeout=5)
     smtp.starttls.assert_called_once()
+    smtp.login.assert_not_called()
     smtp.send_message.assert_called_once()
+    smtp.docmd.assert_called_once_with("QUIT")
+    smtp.close.assert_called_once()
     assert transactions == [False]
     message = smtp.send_message.call_args.args[0]
     assert message["To"] == address
@@ -185,6 +190,57 @@ def test_eager_delivery_and_session_cleanup(client, url, headers, smtp, author_u
     assert "Bcc" not in message and message.get_content_type() == "text/plain"
     assert BODY["title"].strip() in message.get_content()
     assert BODY["content"].strip() in message.get_content()
+
+
+@pytest.mark.parametrize("shutdown", ["normal", "quit-reply", "disconnect", "close"])
+def test_accepted_mail_is_not_retried(app, snapshot, task, smtp, shutdown, caplog, author_user):
+    app.config.update(MAIL_USERNAME="private-user", MAIL_PASSWORD=" private-password ")
+    address = author_user.email
+    if shutdown == "quit-reply":
+        smtp.docmd.return_value = (451, b"private-reply")
+    elif shutdown == "disconnect":
+        smtp.docmd.side_effect = smtplib.SMTPServerDisconnected("private-reply")
+    elif shutdown == "close":
+        smtp.close.side_effect = OSError("private-reply")
+
+    assert task.apply(kwargs={"event": snapshot}, throw=True).successful()
+    assert [call[0] for call in smtp.method_calls] == [
+        "starttls", "login", "send_message", "docmd", "close",
+    ]
+    smtp.login.assert_called_once_with("private-user", " private-password ")
+    smtp.docmd.assert_called_once_with("QUIT")
+    for secret in (address, "private-user", "private-password", "private-reply", "<b>today</b>"):
+        assert secret not in caplog.text
+
+
+@pytest.mark.parametrize("field", ["MAIL_USERNAME", "MAIL_PASSWORD"])
+def test_incomplete_credentials_fail_before_connect(app, snapshot, task, smtp, field, caplog):
+    app.config[field] = "private-value"
+    with pytest.raises(email_service.PermanentMailError) as error:
+        task.apply(kwargs={"event": snapshot}, throw=True)
+    smtplib.SMTP.assert_not_called()
+    assert "private-value" not in str(error.value) + caplog.text
+
+
+def test_console_ignores_smtp_credentials(app, smtp):
+    app.config.update(MAIL_BACKEND="console", MAIL_USERNAME="unused")
+    with app.app_context():
+        email_service.send_text("test@example.invalid", "Subject", "Body")
+    smtplib.SMTP.assert_not_called()
+
+
+@pytest.mark.parametrize(("code", "outcome"), [
+    (450, Retry), (550, email_service.PermanentMailError),
+])
+def test_refusal_map_survives_close_failure(snapshot, task, smtp, author_user, code, outcome):
+    smtp.send_message.return_value = {author_user.email: (code, b"private")}
+    smtp.close.side_effect = TimeoutError("private")
+    with pytest.raises(outcome) as error:
+        task.apply(kwargs={"event": snapshot}, throw=True)
+    failure = error.value.exc if code == 450 else error.value
+    assert str(failure) == f"SMTP status {code}"
+    smtp.docmd.assert_not_called()
+    smtp.close.assert_called_once()
 
 
 @pytest.mark.parametrize("failure", [
@@ -202,18 +258,42 @@ def test_bounded_retries(snapshot, task, smtp, failure):
     with pytest.raises(email_service.TemporaryMailError) as exhausted:
         task.apply(kwargs={"event": snapshot}, retries=3, throw=True)
     assert "private" not in str(exhausted.value)
+    assert smtp.close.call_count == 2
 
 
-@pytest.mark.parametrize("failure", [
-    smtplib.SMTPRecipientsRefused({"private": (550, b"private")}),
-    smtplib.SMTPAuthenticationError(535, b"private"),
-])
-def test_permanent_failure_no_retry(snapshot, task, smtp, failure):
-    smtp.send_message.side_effect = failure
+def test_constructor_timeout_requests_retry(snapshot, task, smtp, caplog):
+    smtplib.SMTP.side_effect = TimeoutError("private-timeout")
+    with pytest.raises(Retry) as retry:
+        task.apply(kwargs={"event": snapshot}, throw=True)
+    assert isinstance(retry.value.exc, email_service.TemporaryMailError)
+    assert 0 <= retry.value.when <= 1
+    assert retry.value.sig.options["kwargsrepr"] == "<redacted>"
+    assert "private-timeout" not in str(retry.value) + str(retry.value.exc) + caplog.text
+    smtplib.SMTP.assert_called_once_with("smtp.invalid", 587, timeout=5)
+    assert smtp.method_calls == []
+
+
+def test_authentication_failure_no_retry(app, snapshot, task, smtp, caplog):
+    app.config.update(MAIL_USERNAME="mock-user", MAIL_PASSWORD="mock-password")
+    smtp.login.side_effect = smtplib.SMTPAuthenticationError(535, b"private")
+    smtp.close.side_effect = TimeoutError("private")
+    with pytest.raises(email_service.PermanentMailError) as error:
+        task.apply(kwargs={"event": snapshot}, throw=True)
+    assert str(error.value) == "SMTP status 535"
+    assert [call[0] for call in smtp.method_calls] == ["starttls", "login", "close"]
+    smtp.login.assert_called_once_with("mock-user", "mock-password")
+    for secret in ("mock-user", "mock-password", "private"):
+        assert secret not in str(error.value) + caplog.text
+
+
+def test_permanent_failure_no_retry(snapshot, task, smtp):
+    smtp.send_message.side_effect = smtplib.SMTPRecipientsRefused({"private": (550, b"private")})
+    smtp.close.side_effect = TimeoutError("private")
     with pytest.raises(email_service.PermanentMailError) as error:
         task.apply(kwargs={"event": snapshot}, throw=True)
     assert "private" not in str(error.value)
     smtp.send_message.assert_called_once()
+    smtp.close.assert_called_once()
 
 
 @requires_redis

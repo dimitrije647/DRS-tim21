@@ -16,6 +16,7 @@ from app.models.location import MAX_TAG_LENGTH, MAX_TAGS, FishingLocation, FishS
 from app.models.user import User
 from app.services import ranking_cache
 from app.utils.errors import NotFoundError, ValidationError
+from app.utils.image_url import parse_image_url
 from app.utils.pagination import paginate
 from app.utils.time import utc_now
 from app.utils.validation import parse_enum, require_fields
@@ -281,7 +282,7 @@ def _validate_location(data: dict, *, partial: bool) -> dict:
 
     for field, limit in (
         ("name", 120), ("description", None), ("equipment_and_bait", None),
-        ("fishing_technique", 200), ("image_url", 500),
+        ("fishing_technique", 200),
     ):
         if field not in data or field in errors:
             continue
@@ -294,6 +295,12 @@ def _validate_location(data: dict, *, partial: bool) -> dict:
             errors[field] = [f"Must be at most {limit} characters long."]
         else:
             values[field] = value.strip() or None
+
+    if "image_url" in data:
+        try:
+            values["image_url"] = parse_image_url(data["image_url"])
+        except ValueError as exc:
+            errors["image_url"] = [str(exc)]
 
     for field, enum_class in enums.items():
         if field not in data or field in errors:

@@ -241,8 +241,22 @@ trims text and enum strings. Text must be UTF-8 encodable and contain no NUL cha
 
 Optional text fields accept null. Missing or blank text becomes null on creation.
 `description` and `equipment_and_bait` have no explicit character limit.
-`fishing_technique` allows 200 characters and `image_url` allows 500 after trimming.
-The engine stores image text without URL validation or file upload.
+`fishing_technique` allows 200 characters.
+
+Locations and comments accept an optional `image_url` of up to 500 Unicode characters
+after trimming. Use an absolute HTTP or HTTPS URL with a valid host and an
+optional port from 1 to 65535. Credentials, embedded whitespace, control
+characters, backslashes and malformed percent escapes are rejected. Valid
+escapes, query strings and fragments are preserved. Invalid input returns
+`400 VALIDATION_ERROR` with `error.details.image_url`.
+Null or blank clears the image. Omitting it on PATCH preserves the stored
+reference, including legacy values. The server checks syntax only. It does
+not fetch or verify the image, and these endpoints do not accept binary uploads.
+
+The server checks decoded hostname labels before Python's standard-library IDNA
+conversion. Labels cannot begin with a Unicode mark or contain U+200C or U+200D.
+This conservative policy can reject some modern Punycode labels accepted by browsers.
+These hostname rules do not apply to paths, queries or fragments.
 
 Optional `tags` defaults to `[]` and cannot be null. Submit at most 10 strings of
 up to 40 characters each, counted before normalization. The engine collapses
@@ -337,8 +351,9 @@ POST requires a JSON object with `title` and `content`. PATCH accepts any subset
 and preserves omitted fields. Both trim surrounding whitespace, preserve internal
 formatting and require nonblank strings for submitted titles and content. Titles
 have no application length limit. Content allows up to 2000 characters after trimming.
-Optional `image_url` accepts a text reference up to 500 characters after trimming.
-Null or blank clears it. The server does not verify the URL or fetch the image.
+Optional `image_url` follows the location image rules above. Submit an absolute
+HTTP or HTTPS URL (up to 500 characters after trimming), null or blank to clear,
+or omit the field on PATCH to keep the existing reference.
 Invalid Unicode, embedded NULs and invalid field types return 400 with field errors.
 Other keys, including IDs, user details and timestamps, are ignored.
 
@@ -351,7 +366,6 @@ location author, including for the author's own comments. A 201 confirms comment
 creation only. Publication or delivery failure does not undo it. The message uses
 the original title, content and display names, even after edits or deletion.
 PATCH and DELETE never send mail. See [background tasks](BACKGROUND_TASKS.md#comment-email).
-Comment UI and image uploads remain planned.
 
 ### Favorites — Milos
 

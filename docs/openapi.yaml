@@ -1670,8 +1670,16 @@ components:
         fishing_technique: { type: [string, "null"], maxLength: 200 }
         image_url:
           type: [string, "null"]
-          maxLength: 500
-          description: Stored as trimmed text without URL validation or file upload.
+          description: |
+            Optional absolute HTTP(S) URL with a valid host and optional port 1–65535.
+            Maximum 500 Unicode characters after trimming. No credentials, backslashes,
+            embedded whitespace, controls or malformed percent escapes.
+            Decoded hostname labels cannot begin with a Unicode mark or contain
+            U+200C or U+200D. Python's standard-library IDNA checks can reject
+            some modern Punycode labels accepted by browsers.
+            Null or blank clears the image. Omit on PATCH to preserve legacy values.
+            Invalid input returns 400 with error.details.image_url.
+            Syntax only. No server-side fetching or binary uploads.
         tags:
           type: array
           description: >-
@@ -1734,8 +1742,16 @@ components:
         content: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' }
         image_url:
           type: [string, "null"]
-          maxLength: 500
-          description: Image reference only. Null or blank clears it. Uploads are planned.
+          description: |
+            Optional absolute HTTP(S) URL with a valid host and optional port 1–65535.
+            Maximum 500 Unicode characters after trimming. No credentials, backslashes,
+            embedded whitespace, controls or malformed percent escapes.
+            Decoded hostname labels cannot begin with a Unicode mark or contain
+            U+200C or U+200D. Python's standard-library IDNA checks can reject
+            some modern Punycode labels accepted by browsers.
+            Null or blank clears the image. Omit on PATCH to preserve legacy values.
+            Invalid input returns 400 with error.details.image_url.
+            Syntax only. No server-side fetching or binary uploads.
     Favorite:
       type: object
       required: [location, created_at]

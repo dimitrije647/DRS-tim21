@@ -57,11 +57,20 @@ best effort. A crash between commit and publication or a broker outage can lose
 an event. There is no outbox, delivery ledger or exactly-once guarantee. Retries
 after ambiguous SMTP acceptance or duplicate task execution can send duplicate mail.
 
-The worker retries transient network failures, SMTP 4xx responses and operational
-database lookup failures up to three times after the first attempt, with exponential
+Before confirmed acceptance, the worker retries transient network failures,
+SMTP 4xx responses and operational database lookup failures up to three times
+after the first attempt, with exponential
 backoff and jitter. SMTP 5xx responses and invalid configuration are permanent
 failures. SMTP sockets use a five-second timeout. Task soft and hard limits are
 25 and 30 seconds. Delivery failures cannot roll back the comment.
+
+For the single recipient, successful submission requires an empty refusal
+mapping from `send_message`. A refusal returned or raised by SMTP follows the
+same 4xx/5xx rules. Once the server accepts the message, a failed QUIT or
+socket close only produces a redacted warning. Cleanup cannot trigger another
+submission or replace a delivery failure. Server acceptance does not verify inbox
+delivery. If the final reply is lost, the worker cannot tell whether the server
+accepted the message.
 
 ### Worker mail configuration
 
@@ -69,9 +78,12 @@ Compose passes mail settings only to the worker. The default `MAIL_BACKEND=conso
 prepares the message and logs a redacted confirmation without contacting any server.
 For SMTP set `MAIL_BACKEND=smtp`, `MAIL_SERVER`, `MAIL_PORT` (default 587) and
 `MAIL_DEFAULT_SENDER` to a valid sender. SMTP requires STARTTLS with certificate
-verification. Set `MAIL_USERNAME` and `MAIL_PASSWORD` together for authenticated
-submission. Keep credentials in the local environment. Recreate the worker after
-environment changes with `docker compose up -d --no-deps --force-recreate worker`.
+verification. Set both `MAIL_USERNAME` and `MAIL_PASSWORD` for authenticated
+submission or leave both empty for a deliberately unauthenticated relay.
+Setting only one causes a permanent configuration failure before connecting.
+Console mode ignores these credentials. Keep credentials in the local environment.
+After environment changes, recreate the worker with
+`docker compose up -d --no-deps --force-recreate worker`.
 
 ### Safe local verification
 
@@ -89,7 +101,8 @@ after code changes if necessary. The test module checks message contents with
 mock SMTP and runs a separate solo Celery worker with a unique test Redis key
 prefix, test PostgreSQL and console mail. To repeat only that worker check, run
 `docker compose exec engine pytest -q tests/test_comment_notifications.py::test_separate_worker`.
-Neither check sends external mail or requires SMTP credentials.
+Neither check sends external mail or requires SMTP credentials. Real external
+SMTP delivery remains unverified.
 
 ## Planned tasks
 
