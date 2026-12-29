@@ -11,6 +11,7 @@ The home page combines system status with links to `/locations`, `/rankings`
 and `/catches/records`. A valid development session also shows My Favorites
 (`/favorites`) and My Catch Diary (`/catches`). Shared login UI is still pending.
 See [team responsibilities](docs/TEAM.md) and [integration dependencies](docs/DEPENDENCIES.md).
+See [location and interaction verification](docs/LOCATION_VERIFICATION.md) for results and the team integration handoff.
 
 - Browse and filter locations using the public fish species list. Authors can
   create locations and owners can edit or delete them. Location details show
